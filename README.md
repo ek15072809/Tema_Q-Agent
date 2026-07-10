@@ -2,7 +2,7 @@
 
 # Tema_Q-Agent
 
-**A single-purpose, local-first AI coding agent powered by [llama.cpp](https://github.com/ggerganov/llama.cpp)**
+ **Agent tool for Avant-garde coding**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
@@ -88,6 +88,8 @@ The `--browser` flag requires Playwright:
 pip install playwright
 playwright install chromium
 ```
+
+When launched from agent.py, the installation of playwright and chromium, and the activation of the UI display will be applied.
 
 > Running `agent.py` directly will attempt to install Playwright and Chromium automatically the first time it starts.
 
@@ -183,8 +185,6 @@ This project is licensed under the [MIT License](LICENSE).
 ## Disclaimer
 
 Tema_Q-Agent grants a locally running LLM the ability to read, write, and execute commands on your machine. Review the [permission engine](temaq_agent/permissions.py) and [sandbox filters](temaq_agent/sandbox.py) before use, run it in an isolated environment when possible, and always inspect model-generated shell commands before approving them.
-
----
 
 ## Author
 
