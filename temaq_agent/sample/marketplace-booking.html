@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nestly — Service Design System (宿泊/マーケットプレイス予約)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Nestly" — 宿泊/マーケットプレイス予約サービス
+   コンセプト: 「行きたくなる」感情を喚起する温かみのあるUI。
+   背景は柔らかいオフホワイト、差し色はローズ(ウィッシュリスト・
+   予約CTA)。評価・価格・空室状況などマーケットプレイス特有の
+   情報を整理しやすいレイアウトにする。
+
+   トークン:
+   --bg          : 背景
+   --bg-2        : セクション区切り背景
+   --ink         : 本文
+   --ink-soft    : 副次テキスト
+   --rose        : アクセント(予約・ウィッシュリスト)
+   --forest      : 副アクセント(エコ認証・信頼バッジ)
+   --star        : 評価の星の色
+   --line        : 罫線
+   ============================================================ */
+:root{
+  --bg:#FBF8F4;
+  --bg-2:#F1ECE3;
+  --ink:#241F1A;
+  --ink-soft:#6E6659;
+  --rose:#E8506E;
+  --rose-soft:#FBE2E6;
+  --forest:#1F7A5C;
+  --forest-soft:#DFF0E8;
+  --star:#1F1B16;
+  --line:#E6DFD2;
+  --white:#FFFFFF;
+
+  --font-display:'Bricolage Grotesque', sans-serif;
+  --font-body:'Inter', sans-serif;
+
+  --space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6rem;
+  --radius-sm:10px;--radius-md:16px;--radius-lg:26px;
+  --container:1180px;
+  --shadow-sm:0 4px 16px rgba(36,31,26,.06);
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font-body);font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important;}}
+
+/* ---------- Typography ---------- */
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.015em;}
+h1{font-size:clamp(2.4rem,4.8vw,3.8rem);line-height:1.1;}
+h1 .accent{color:var(--rose);}
+h2{font-size:clamp(1.6rem,2.6vw,2.1rem);}
+h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);}
+a:hover{color:var(--rose);}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:6px;}
+::selection{background:var(--rose-soft);}
+
+/* ---------- Layout ---------- */
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}
+.section{padding:var(--space-6) 0;}
+.section--alt{background:var(--bg-2);border-radius:var(--radius-lg);}
+.grid{display:grid;gap:var(--space-4);}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+.grid-4{grid-template-columns:repeat(4,1fr);}
+@media (max-width:900px){.grid-3,.grid-4{grid-template-columns:repeat(2,1fr);}.container{padding:0 var(--space-3);}}
+@media (max-width:560px){.grid-3,.grid-4{grid-template-columns:1fr;}}
+
+/* ---------- Nav ---------- */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}
+.nav__logo{font-family:var(--font-display);font-size:1.4rem;font-weight:800;color:var(--rose);}
+.nav__search{
+  display:flex;align-items:center;gap:var(--space-3);border:1px solid var(--line);border-radius:99px;
+  padding:.5em 1.5em;box-shadow:var(--shadow-sm);font-size:.85rem;
+}
+.nav__search span{color:var(--ink-soft);}
+.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.9rem;font-weight:600;}
+
+/* ---------- Listing card ---------- */
+.listing-card{cursor:pointer;}
+.listing-card__media{position:relative;aspect-ratio:1/1;background:var(--bg-2);border-radius:var(--radius-md);overflow:hidden;}
+.listing-card__wishlist{
+  position:absolute;top:.8em;right:.8em;width:2.2em;height:2.2em;border-radius:50%;
+  background:rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center;color:var(--rose);
+}
+.listing-card__dots{position:absolute;bottom:.8em;left:50%;transform:translateX(-50%);display:flex;gap:.3em;}
+.listing-card__dots span{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.6);}
+.listing-card__dots span.is-active{background:#fff;}
+.listing-card__top{display:flex;justify-content:space-between;margin-top:.8em;}
+.listing-card__title{font-weight:600;font-size:.95rem;}
+.listing-card__location{font-size:.88rem;color:var(--ink-soft);}
+.listing-card__rating{display:flex;align-items:center;gap:.3em;font-size:.88rem;}
+.listing-card__rating .star{color:var(--star);}
+.listing-card__price{font-weight:700;margin-top:.3em;}
+.listing-card__price span{font-weight:400;color:var(--ink-soft);}
+
+/* ---------- Booking widget ---------- */
+.booking-widget{
+  background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);
+  padding:var(--space-4);box-shadow:var(--shadow-sm);
+}
+.booking-widget__price{font-family:var(--font-display);font-size:1.4rem;font-weight:700;}
+.booking-widget__price span{font-family:var(--font-body);font-size:.85rem;font-weight:400;color:var(--ink-soft);}
+.booking-widget__dates{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;margin:var(--space-3) 0;}
+.booking-widget__dates div{padding:.7em 1em;border-right:1px solid var(--line);}
+.booking-widget__dates div:last-child{border-right:none;}
+.booking-widget__dates label{font-size:.65rem;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin-bottom:.2em;}
+.booking-widget__breakdown{font-size:.88rem;margin:var(--space-3) 0;}
+.booking-widget__row{display:flex;justify-content:space-between;padding:.4em 0;color:var(--ink-soft);}
+.booking-widget__row.total{color:var(--ink);font-weight:700;border-top:1px solid var(--line);padding-top:.8em;}
+
+/* ---------- Buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:.5em;font-family:var(--font-body);font-weight:700;
+  font-size:.92rem;padding:.9em 1.8em;border-radius:var(--radius-sm);border:1px solid transparent;
+  cursor:pointer;transition:all .15s ease;width:100%;
+}
+.btn--book{background:var(--rose);color:#fff;}
+.btn--book:hover{background:#D03E5C;}
+.btn--secondary{background:var(--white);color:var(--ink);border-color:var(--ink);width:auto;}
+.btn--secondary:hover{background:var(--ink);color:#fff;}
+.btn--outline{background:transparent;border-color:var(--line);color:var(--ink);width:auto;}
+
+/* ---------- Review card ---------- */
+.review-card{padding:var(--space-3) 0;border-bottom:1px solid var(--line);}
+.review-card__header{display:flex;align-items:center;gap:.8em;margin-bottom:.6em;}
+.review-card__avatar{width:44px;height:44px;border-radius:50%;background:var(--bg-2);}
+.review-card__name{font-weight:600;font-size:.92rem;}
+.review-card__date{font-size:.78rem;color:var(--ink-soft);}
+.review-card__rating{color:var(--star);font-size:.85rem;margin-bottom:.5em;}
+
+/* ---------- Host card ---------- */
+.host-card{display:flex;align-items:center;gap:var(--space-3);}
+.host-card__avatar{width:64px;height:64px;border-radius:50%;background:var(--bg-2);}
+.host-card__name{font-family:var(--font-display);font-weight:700;font-size:1.1rem;}
+.host-card__meta{font-size:.85rem;color:var(--ink-soft);}
+
+/* ---------- Amenity tags ---------- */
+.tag{display:inline-flex;align-items:center;gap:.4em;font-size:.82rem;padding:.4em .9em;border-radius:99px;background:var(--bg-2);color:var(--ink-soft);}
+.tag--forest{background:var(--forest-soft);color:var(--forest);}
+.tag--rose{background:var(--rose-soft);color:var(--rose);}
+
+/* ---------- Category chip row ---------- */
+.chip-row{display:flex;gap:var(--space-3);overflow-x:auto;padding:var(--space-3) 0;}
+.chip{flex:none;text-align:center;font-size:.8rem;color:var(--ink-soft);cursor:pointer;padding-bottom:.6em;border-bottom:2px solid transparent;}
+.chip.is-active{color:var(--ink);border-color:var(--ink);font-weight:600;}
+
+/* ---------- Forms ---------- */
+label{display:block;font-weight:600;font-size:.85rem;color:var(--ink);margin-bottom:.5em;}
+input[type="text"],input[type="email"],input[type="date"],textarea,select{
+  width:100%;font-family:var(--font-body);font-size:1rem;color:var(--ink);
+  background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);
+  padding:.8em 1em;
+}
+input:focus,textarea:focus{border-color:var(--rose);}
+textarea{min-height:120px;resize:vertical;}
+.field{margin-bottom:var(--space-3);}
+
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.85rem;color:var(--ink-soft);}
+.footer h4{font-family:var(--font-display);font-size:.95rem;color:var(--ink);margin-bottom:var(--space-2);}
+</style>
+</head>
+<body>
+</body>
+</html>

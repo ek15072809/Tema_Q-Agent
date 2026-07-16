@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ashford & Vale — Corporate Design System (法律事務所/コンサルティング)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Ashford & Vale" — 法律事務所 / 経営コンサルティング
+   コンセプト: 格式と信頼を重視するプロフェッショナルファーム。
+   濃紺と墨色を基調に、控えめな金(真鍮)を差し色として使う。
+   端正なセリフの見出しと、読みやすいサンセリフの本文。
+   派手な装飾は避け、余白と罫線で品位を出す。
+
+   トークン:
+   --navy      : ブランドカラー(見出し・強い面)
+   --ink       : 本文
+   --ink-soft  : 副次テキスト
+   --gold      : アクセント(真鍮色、控えめに使用)
+   --bg        : 背景(オフホワイト)
+   --bg-2      : セクション区切り背景
+   --line      : 罫線
+   ============================================================ */
+:root{
+  --navy:#101B2E;
+  --ink:#1E232B;
+  --ink-soft:#5B6472;
+  --gold:#9C7A2E;
+  --gold-soft:#EFE7D4;
+  --bg:#F6F5F1;
+  --bg-2:#EDEBE3;
+  --line:#D8D4C8;
+  --white:#FFFFFF;
+
+  --font-display:'Spectral', Georgia, serif;
+  --font-body:'Source Sans 3', sans-serif;
+
+  --space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.6rem;--space-5:4.4rem;--space-6:7rem;
+  --radius-sm:2px;--radius-md:4px;
+  --container:1160px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font-body);font-size:16px;line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important;}}
+
+/* ---------- Typography ---------- */
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--navy);margin:0 0 var(--space-3);font-weight:500;letter-spacing:-.005em;}
+h1{font-size:clamp(2.4rem,4.6vw,3.8rem);line-height:1.15;}
+h1 em{font-style:italic;color:var(--gold);}
+h2{font-size:clamp(1.7rem,2.8vw,2.3rem);line-height:1.3;}
+h3{font-size:1.25rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+p.lede{font-size:1.15rem;color:var(--ink);}
+.eyebrow{
+  font-family:var(--font-body);font-weight:600;font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--gold);display:flex;align-items:center;gap:.7em;margin-bottom:var(--space-3);
+}
+.eyebrow::after{content:'';flex:1;height:1px;background:var(--line);}
+a{color:var(--navy);text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px;}
+a:hover{color:var(--gold);}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+  outline:2px solid var(--gold);outline-offset:2px;
+}
+::selection{background:var(--gold-soft);}
+
+/* ---------- Layout ---------- */
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}
+.section{padding:var(--space-6) 0;}
+.section--alt{background:var(--bg-2);}
+.section--dark{background:var(--navy);color:#EDEBE3;}
+.section--dark h2,.section--dark h3{color:#fff;}
+.section--dark p{color:#B7BCC6;}
+.grid{display:grid;gap:var(--space-4);}
+.grid-2{grid-template-columns:repeat(2,1fr);}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+@media (max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr;}.container{padding:0 var(--space-3);}}
+.rule{border:none;border-top:1px solid var(--line);margin:var(--space-4) 0;}
+
+/* ---------- Breadcrumb ---------- */
+.breadcrumb{display:flex;gap:.5em;font-size:.82rem;color:var(--ink-soft);margin-bottom:var(--space-3);list-style:none;padding:0;}
+.breadcrumb li:not(:last-child)::after{content:'—';margin-left:.5em;}
+
+/* ---------- Nav ---------- */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-4) 0;border-bottom:1px solid var(--line);}
+.nav__logo{font-family:var(--font-display);font-size:1.5rem;font-weight:600;color:var(--navy);letter-spacing:.02em;}
+.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.85rem;letter-spacing:.02em;text-transform:uppercase;}
+.nav__links a{color:var(--ink);text-decoration:none;}
+.nav__links a:hover{color:var(--gold);}
+
+/* ---------- Buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;gap:.6em;font-family:var(--font-body);font-weight:600;
+  font-size:.85rem;letter-spacing:.04em;text-transform:uppercase;
+  padding:1em 2em;border-radius:var(--radius-sm);border:1px solid var(--navy);
+  cursor:pointer;transition:all .18s ease;text-decoration:none;
+}
+.btn--primary{background:var(--navy);color:#fff;}
+.btn--primary:hover{background:var(--gold);border-color:var(--gold);}
+.btn--secondary{background:transparent;color:var(--navy);}
+.btn--secondary:hover{border-color:var(--gold);color:var(--gold);}
+.btn--on-dark{border-color:#fff;color:#fff;}
+.btn--on-dark:hover{background:var(--gold);border-color:var(--gold);}
+
+/* ---------- Practice area / service cards ---------- */
+.card{background:var(--white);border:1px solid var(--line);padding:var(--space-4);}
+.card__number{font-family:var(--font-display);font-size:.85rem;color:var(--gold);margin-bottom:var(--space-2);}
+
+/* ---------- Team card ---------- */
+.team-card{text-align:left;}
+.team-card__photo{aspect-ratio:4/5;background:var(--bg-2);margin-bottom:var(--space-2);}
+.team-card__name{font-family:var(--font-display);font-size:1.1rem;color:var(--navy);}
+.team-card__role{font-size:.85rem;color:var(--gold);text-transform:uppercase;letter-spacing:.05em;}
+
+/* ---------- Stat block ---------- */
+.stat__value{font-family:var(--font-display);font-size:2.6rem;font-weight:500;color:var(--navy);}
+.stat__label{font-size:.85rem;color:var(--ink-soft);letter-spacing:.03em;text-transform:uppercase;margin-top:.4em;}
+
+/* ---------- Timeline(沿革) ---------- */
+.timeline{border-left:1px solid var(--line);padding-left:var(--space-4);}
+.timeline__item{position:relative;padding-bottom:var(--space-4);}
+.timeline__item::before{content:'';position:absolute;left:calc(-1 * var(--space-4) - 4px);top:.4em;width:8px;height:8px;background:var(--gold);}
+.timeline__year{font-family:var(--font-display);font-size:1.1rem;color:var(--gold);}
+
+/* ---------- Tags ---------- */
+.tag{display:inline-block;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;padding:.35em .85em;border:1px solid var(--gold);color:var(--gold);}
+.tag--filled{background:var(--navy);color:#fff;border-color:var(--navy);}
+
+/* ---------- CTA banner ---------- */
+.cta-banner{background:var(--navy);color:#EDEBE3;padding:var(--space-5);text-align:center;}
+.cta-banner h2{color:#fff;}
+.cta-banner p{color:#B7BCC6;}
+
+/* ---------- Forms / contact panel ---------- */
+label{display:block;font-weight:600;font-size:.82rem;letter-spacing:.03em;text-transform:uppercase;color:var(--ink);margin-bottom:.6em;}
+input[type="text"],input[type="email"],input[type="tel"],textarea,select{
+  width:100%;font-family:var(--font-body);font-size:1rem;color:var(--ink);
+  background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);
+  padding:.85em 1.1em;
+}
+input:focus,textarea:focus{border-color:var(--gold);}
+textarea{min-height:130px;resize:vertical;}
+.field{margin-bottom:var(--space-3);}
+.contact-panel{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:var(--space-4) 0;}
+.contact-panel dt{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--gold);margin-top:var(--space-2);}
+.contact-panel dd{margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--navy);}
+
+/* ---------- FAQ accordion ---------- */
+.accordion details{border-bottom:1px solid var(--line);padding:var(--space-3) 0;}
+.accordion summary{cursor:pointer;font-family:var(--font-display);font-size:1.05rem;color:var(--navy);list-style:none;display:flex;justify-content:space-between;}
+.accordion summary::-webkit-details-marker{display:none;}
+.accordion summary::after{content:'＋';color:var(--gold);}
+.accordion details[open] summary::after{content:'－';}
+.accordion .accordion__body{padding-top:var(--space-2);color:var(--ink-soft);}
+
+/* ---------- Blockquote ---------- */
+blockquote{
+  font-family:var(--font-display);font-style:italic;font-size:1.7rem;line-height:1.5;color:var(--navy);
+  margin:var(--space-4) 0;padding:0 var(--space-5);text-align:center;
+}
+blockquote cite{display:block;font-family:var(--font-body);font-style:normal;font-size:.82rem;color:var(--ink-soft);margin-top:var(--space-3);text-transform:uppercase;letter-spacing:.05em;}
+
+/* ---------- Table ---------- */
+table{width:100%;border-collapse:collapse;font-size:.92rem;}
+th,td{text-align:left;padding:1em;border-bottom:1px solid var(--line);}
+th{font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);}
+
+.footer{background:var(--bg-2);border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.85rem;color:var(--ink-soft);}
+.footer h4{font-family:var(--font-display);color:var(--navy);font-size:1rem;margin-bottom:var(--space-2);}
+</style>
+</head>
+<body>
+</body>
+</html>

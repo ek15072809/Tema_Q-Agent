@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tema_Q Chat</title>
+    <style>
+        :root {
+            --background-color: #fff;
+            --header-bg: #fff;
+            --chat-bg: #fff;
+            --input-bg: #f5f5f5;
+            --input-shadow: rgba(0, 0, 0, 0.1);
+            --user-message-bg: #0084ff;
+            --user-message-color: #fff;
+            --bot-message-bg: #f5f5f5;
+            --bot-message-color: #000;
+            --text-color: #000;
+            --send-button-bg: #000;
+            --send-button-color: #fff;
+            --send-button-disabled-bg: #ccc;
+            --new-chat-button-bg: #999;
+            --new-chat-button-color: #fff;
+        }
+
+        [data-theme="dark"] {
+            --background-color: #1e1e1e;
+            --header-bg: #2a2a2a;
+            --chat-bg: #1e1e1e;
+            --input-bg: #333;
+            --input-shadow: rgba(0, 0, 0, 0.3);
+            --user-message-bg: #005bb5;
+            --user-message-color: #fff;
+            --bot-message-bg: #444;
+            --bot-message-color: #ddd;
+            --text-color: #ddd;
+            --send-button-bg: #555;
+            --send-button-color: #fff;
+            --send-button-disabled-bg: #666;
+            --new-chat-button-bg: #666;
+            --new-chat-button-color: #fff;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            -webkit-overflow-scrolling: touch;
+            touch-action: manipulation;
+        }
+        .header {
+            background-color: var(--header-bg);
+            padding: 10px;
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            flex-shrink: 0;
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 100%;
+            z-index: 20;
+        }
+        #new-chat-button, #theme-toggle-button {
+            background-color: bleck(--new-chat-button-bg);
+            color: black(--new-chat-button-color);
+            border: none;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-left: 10px;
+	    font-size: 20px;
+        }
+        #theme-toggle-button img {
+            width: 20px;
+            height: 20px;
+            object-fit: contain;
+        }
+        .chat-container {
+            flex: 1;
+            width: 100%;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--chat-bg);
+            position: relative;
+            overflow: hidden;
+            padding-top: 52px;
+        }
+        .chat-messages {
+            flex: 1;
+            padding: 10px;
+            padding-bottom: 100px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+        }
+        .message {
+            margin-bottom: 10px;
+            display: flex;
+            flex-direction: column;
+        }
+        .message.user {
+            align-items: flex-end;
+        }
+        .message.bot {
+            align-items: flex-start;
+        }
+        .message-content {
+            max-width: 80%;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 16px;
+            line-height: 1.4;
+        }
+        .message.user .message-content {
+            background-color: var(--user-message-bg);
+            color: var(--user-message-color);
+        }
+        .message.bot .message-content {
+            background-color: var(--bot-message-bg);
+            color: var(--bot-message-color);
+        }
+        .input-container {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 600px;
+            z-index: 10;
+        }
+        .input-wrapper {
+            display: flex;
+            align-items: center;
+            background-color: var(--input-bg);
+            border-radius: 20px;
+            padding: 8px 12px;
+            box-shadow: 0 2px 5px var(--input-shadow);
+            min-height: 40px;
+        }
+        #user-input {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            background: transparent;
+            font-size: 16px;
+            outline: none;
+            resize: none;
+            min-height: 24px;
+            max-height: 120px;
+            overflow-y: auto;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            align-self: center;
+            color: var(--text-color);
+        }
+        #user-input::placeholder {
+            color: var(--text-color);
+            opacity: 0.6;
+        }
+        #send-button {
+            width: 30px;
+            height: 30px;
+            background-color: var(--send-button-bg);
+            color: var(--send-button-color);
+            border: none;
+            border-radius: 50%;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            align-self: center;
+        }
+        #send-button:disabled {
+            background-color: var(--send-button-disabled-bg);
+            cursor: not-allowed;
+        }
+        #welcome-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 25px;
+            color: var(--text-color);
+            z-index: 5;
+        }
+        .spacer {
+            height: 48px;
+        }
+    </style>
+</head>
+<body data-theme="light">
+    <div class="header">
+        <button id="theme-toggle-button" title="ダークモード切り替え">
+            <img src="1.png" alt="Toggle Theme" id="theme-icon">
+        </button>
+        <button id="new-chat-button" title="新しいチャットを開始">↻</button>
+    </div>
+    <div class="chat-container">
+        <div class="chat-messages" id="chat-messages">
+            <!-- チャットメッセージがここに追加される -->
+        </div>
+        <div id="welcome-text">Tema_Q Chat</div>
+        <div class="input-container">
+            <div class="input-wrapper">
+                <textarea id="user-input" placeholder="メッセージを入力..."></textarea>
+                <button id="send-button" disabled>↑</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ダークモード切り替え機能
+        function toggleTheme() {
+            const body = document.body;
+            const currentTheme = body.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            body.setAttribute('data-theme', newTheme);
+            const themeIcon = document.getElementById('theme-icon');
+            themeIcon.src = newTheme === 'dark' ? '2.png' : '1.png';
+            localStorage.setItem('theme', newTheme);
+        }
+
+        // 保存されたテーマを適用
+        function applySavedTheme() {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.body.setAttribute('data-theme', savedTheme);
+            const themeIcon = document.getElementById('theme-icon');
+            themeIcon.src = savedTheme === 'dark' ? '2.png' : '1.png';
+        }
+
+        // miibo APIの設定
+        const MEBO_API_KEY = "208ac327-c7da-4cb7-95fe-bf85e1f96c29191738fed9448";
+        const MEBO_AGENT_ID = "f54786a3-6844-452d-bd83-cb4072771dfb1914ee39e2e217";
+        const USER_ID = createUuid();
+
+        // UUID生成関数
+        function createUuid() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(a) {
+                let r = (new Date().getTime() + Math.random() * 16) % 16 | 0,
+                    v = a == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // チャットメッセージ要素を作成
+        function createMessageElement(content, isUser) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user' : 'bot'}`;
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.textContent = content;
+            messageDiv.appendChild(contentDiv);
+            return messageDiv;
+        }
+
+        // チャットメッセージを追加
+        function addMessage(content, isUser) {
+            const chatMessages = document.getElementById('chat-messages');
+            if (isUser && chatMessages.children.length === 0) {
+                const spacer = document.createElement('div');
+                spacer.className = 'spacer';
+                chatMessages.appendChild(spacer);
+            }
+            const messageElement = createMessageElement(content, isUser);
+            chatMessages.appendChild(messageElement);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return messageElement;
+        }
+
+        // 一文字ずつ表示する関数
+        function typeMessage(element, text, speed = 50) {
+            const chatMessages = document.getElementById('chat-messages');
+            element.textContent = '';
+            const chars = text.split('');
+            let index = 0;
+            const interval = setInterval(() => {
+                if (index < chars.length) {
+                    element.textContent += chars[index];
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                    index++;
+                } else {
+                    clearInterval(interval);
+                }
+            }, speed);
+        }
+
+        // miibo APIから応答を取得
+        async function getMeboResponse(utterance) {
+            const requestBody = {
+                api_key: MEBO_API_KEY,
+                agent_id: MEBO_AGENT_ID,
+                utterance: utterance,
+                username: 'User',
+                uid: USER_ID
+            };
+            try {
+                const response = await fetch('https://api-mebo.dev/api', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+                const content = await response.json();
+                return content.bestResponse.utterance;
+            } catch (error) {
+                console.error('APIエラー:', error);
+                return 'エラーが発生しました。';
+            }
+        }
+
+        // メッセージ送信処理
+        async function handleSend() {
+            const userInput = document.getElementById('user-input');
+            const utterance = userInput.value.trim();
+            if (!utterance) return;
+
+            const welcomeText = document.getElementById('welcome-text');
+            welcomeText.style.display = 'none';
+
+            addMessage(utterance, true);
+            userInput.value = '';
+            userInput.style.height = '24px';
+            document.getElementById('send-button').disabled = true;
+
+            const thinkingMessage = addMessage('thinking...', false);
+            const thinkingContent = thinkingMessage.querySelector('.message-content');
+
+            const response = await getMeboResponse(utterance);
+
+            thinkingMessage.remove();
+
+            const responseMessage = addMessage('', false);
+            const responseContent = responseMessage.querySelector('.message-content');
+            typeMessage(responseContent, response);
+        }
+
+        // 新しいチャットを開始
+        function startNewChat() {
+            const chatMessages = document.getElementById('chat-messages');
+            chatMessages.innerHTML = '';
+            const userInput = document.getElementById('user-input');
+            userInput.value = '';
+            userInput.style.height = '24px';
+            document.getElementById('send-button').disabled = true;
+            const welcomeText = document.getElementById('welcome-text');
+            welcomeText.style.display = 'block';
+        }
+
+        // テキストエリアの自動リサイズ
+        function autoResizeTextarea() {
+            const textarea = document.getElementById('user-input');
+            textarea.style.height = '24px';
+            textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
+        }
+
+        // スクロールイベントの設定
+        function setupScrollHandling() {
+            const chatMessages = document.getElementById('chat-messages');
+            const inputContainer = document.getElementById('user-input').parentElement.parentElement;
+            const newChatButton = document.getElementById('new-chat-button');
+            const themeToggleButton = document.getElementById('theme-toggle-button');
+
+            document.addEventListener('touchstart', (e) => {
+                let target = e.target;
+                let isInputArea = false;
+                while (target) {
+                    if (target === inputContainer || target === newChatButton || target === themeToggleButton) {
+                        isInputArea = true;
+                        break;
+                    }
+                    target = target.parentElement;
+                }
+                if (!isInputArea) {
+                    chatMessages.style.overflowY = 'auto';
+                    e.stopPropagation();
+                }
+            }, { passive: false });
+
+            document.addEventListener('touchmove', (e) => {
+                let target = e.target;
+                let isInputArea = false;
+                while (target) {
+                    if (target === inputContainer || target === newChatButton || target === themeToggleButton) {
+                        isInputArea = true;
+                        break;
+                    }
+                    target = target.parentElement;
+                }
+                if (!isInputArea) {
+                    chatMessages.style.overflowY = 'auto';
+                    e.stopPropagation();
+                }
+            }, { passive: false });
+
+            document.addEventListener('wheel', (e) => {
+                let target = e.target;
+                let isInputArea = false;
+                while (target) {
+                    if (target === inputContainer || target === newChatButton || target === themeToggleButton) {
+                        isInputArea = true;
+                        break;
+                    }
+                    target = target.parentElement;
+                }
+                if (!isInputArea) {
+                    chatMessages.scrollTop += e.deltaY;
+                    e.preventDefault();
+                }
+            }, { passive: false });
+        }
+
+        // イベントリスナー設定
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        sendButton.addEventListener('click', handleSend);
+        userInput.addEventListener('input', () => {
+            sendButton.disabled = !userInput.value.trim();
+            autoResizeTextarea();
+        });
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey && userInput.value.trim()) {
+                e.preventDefault();
+                handleSend();
+            }
+        });
+        document.getElementById('new-chat-button').addEventListener('click', startNewChat);
+        document.getElementById('theme-toggle-button').addEventListener('click', toggleTheme);
+        applySavedTheme();
+        setupScrollHandling();
+    </script>
+</body>
+</html>

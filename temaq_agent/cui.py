@@ -53,7 +53,6 @@ SLASH_COMMANDS: Dict[str, str] = {
     "/rules":    "show loaded project rules",
     "/save":     "force-save the current session",
     "/export":   "export current session to markdown",
-    "/todo":     "show current todos",
     "/models":   "show configured model + server status",
     "/workspace":"show / open the workspace directory",
     "/auto":     "toggle auto-approve-all mode on/off",
@@ -220,9 +219,6 @@ class TemaQCUI:
             self.console.print(f"[green]saved {self.runtime.session.id}[/]")
         elif cmd == "/export":
             self._export()
-        elif cmd == "/todo":
-            todos = TODO_STORE.get(self.runtime.session.id, [])
-            self._render_todos(todos)
         elif cmd == "/models":
             self._show_models()
         elif cmd == "/workspace":
@@ -352,24 +348,6 @@ class TemaQCUI:
             lines.append("")
         out_path.write_text("\n".join(lines), encoding="utf-8")
         self.console.print(f"[green]exported to {out_path}[/]")
-
-    def _render_todos(self, todos: List[Dict[str, Any]]) -> None:
-        if not todos:
-            self.console.print("[dim]no todos.[/]")
-            return
-        t = Table(border_style="dim")
-        t.add_column("status", style="cyan")
-        t.add_column("pri")
-        t.add_column("content")
-        for td in todos:
-            st = td.get("status", "?")
-            icon = {
-                "completed":   "[green]✓[/]",
-                "in_progress": "[yellow]→[/]",
-                "pending":     "[dim]○[/]",
-            }.get(st, "?")
-            t.add_row(icon, td.get("priority", ""), td.get("content", ""))
-        self.console.print(t)
 
     def _show_models(self) -> None:
         ok = self.runtime.client.ping()

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aurora — Service Design System (写真/SNSフィード)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Aurora" — 写真/SNSフィード(Instagram的)
+   コンセプト: 写真そのものを主役にするミニマルな白背景UI。
+   ブランドカラーは彩度を抑えたインクブラックのみとし、
+   「サンセットグラデーション(オレンジ→ピンク→バイオレット)」を
+   ストーリーリングと投稿ボタンなど、ごく限定的な箇所にだけ使う。
+   フィード・ストーリー・プロフィールグリッドなどSNS特有のUIを用意。
+
+   トークン:
+   --ink        : 本文/アイコン
+   --ink-soft   : 副次テキスト
+   --bg         : 背景(白)
+   --bg-2       : セクション区切り背景
+   --line       : 罫線
+   --like       : いいねの色(赤)
+   --gradient   : サンセットグラデーション(限定使用)
+   ============================================================ */
+:root{
+  --ink:#141414;
+  --ink-soft:#8A8A8E;
+  --bg:#FFFFFF;
+  --bg-2:#FAFAFA;
+  --line:#EBEBEB;
+  --like:#ED4956;
+  --grad-1:#FEDA75;
+  --grad-2:#FA7E1E;
+  --grad-3:#D62976;
+  --grad-4:#962FBF;
+  --gradient:linear-gradient(45deg,var(--grad-1),var(--grad-2),var(--grad-3),var(--grad-4));
+
+  --font-display:'Plus Jakarta Sans', sans-serif;
+  --font-body:'Inter', sans-serif;
+
+  --space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6rem;
+  --radius-sm:8px;--radius-md:14px;--radius-lg:22px;
+  --container:1000px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font-body);font-size:16px;line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important;}}
+
+/* ---------- Typography ---------- */
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:800;letter-spacing:-.02em;}
+h1{font-size:clamp(2.2rem,4.6vw,3.6rem);line-height:1.1;}
+h2{font-size:clamp(1.5rem,2.4vw,2rem);}
+h3{font-size:1.05rem;font-weight:700;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--ink);text-decoration:none;font-weight:600;}
+a.link-accent{background:var(--gradient);-webkit-background-clip:text;background-clip:text;color:transparent;}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--grad-3);outline-offset:2px;border-radius:6px;
+}
+::selection{background:#FDE3EA;}
+
+/* ---------- Layout ---------- */
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}
+.section{padding:var(--space-5) 0;}
+.grid{display:grid;gap:var(--space-3);}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+@media (max-width:700px){.grid-3{grid-template-columns:repeat(2,1fr);}.container{padding:0 var(--space-3);}}
+
+/* ---------- Nav ---------- */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}
+.nav__logo{font-family:var(--font-display);font-size:1.5rem;font-weight:800;}
+.nav__actions{display:flex;align-items:center;gap:var(--space-3);}
+
+/* ---------- Story row ---------- */
+.story-row{display:flex;gap:var(--space-3);overflow-x:auto;padding:var(--space-3) 0;}
+.story{flex:none;text-align:center;width:72px;}
+.story__ring{
+  width:64px;height:64px;border-radius:50%;padding:3px;background:var(--gradient);
+  display:flex;align-items:center;justify-content:center;
+}
+.story__ring.is-seen{background:var(--line);}
+.story__avatar{width:100%;height:100%;border-radius:50%;background:var(--bg-2);border:2px solid #fff;}
+.story__name{font-size:.72rem;margin-top:.4em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* ---------- Post card ---------- */
+.post-card{max-width:470px;margin:0 auto var(--space-5);}
+.post-card__header{display:flex;align-items:center;gap:.7em;padding:.8em 0;}
+.post-card__avatar{width:36px;height:36px;border-radius:50%;background:var(--bg-2);border:1px solid var(--line);}
+.post-card__username{font-weight:700;font-size:.9rem;}
+.post-card__media{aspect-ratio:1/1;background:var(--bg-2);border-radius:var(--radius-sm);}
+.post-card__actions{display:flex;align-items:center;gap:var(--space-3);padding:.8em 0 .4em;font-size:1.3rem;}
+.post-card__actions .icon{cursor:pointer;line-height:1;}
+.post-card__actions .icon.is-liked{color:var(--like);}
+.post-card__likes{font-weight:700;font-size:.9rem;margin-bottom:.3em;}
+.post-card__caption{font-size:.9rem;}
+.post-card__caption .username{font-weight:700;margin-right:.4em;}
+.post-card__time{font-size:.72rem;color:var(--ink-soft);text-transform:uppercase;margin-top:.5em;}
+
+/* ---------- Buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;gap:.5em;font-family:var(--font-body);font-weight:700;
+  font-size:.88rem;padding:.65em 1.4em;border-radius:8px;border:1px solid transparent;
+  cursor:pointer;transition:all .15s ease;
+}
+.btn--follow{background:#0095F6;color:#fff;}
+.btn--follow:hover{background:#1877C9;}
+.btn--following{background:var(--bg-2);color:var(--ink);border-color:var(--line);}
+.btn--gradient{background:var(--gradient);color:#fff;}
+.btn--outline{background:transparent;color:var(--ink);border-color:var(--line);}
+.btn--outline:hover{border-color:var(--ink);}
+
+/* ---------- Profile header ---------- */
+.profile-header{display:flex;gap:var(--space-5);align-items:center;padding:var(--space-4) 0;}
+.profile-header__avatar{width:96px;height:96px;border-radius:50%;background:var(--gradient);padding:3px;flex:none;}
+.profile-header__avatar-inner{width:100%;height:100%;border-radius:50%;background:var(--bg-2);border:3px solid #fff;}
+.profile-header__stats{display:flex;gap:var(--space-4);margin:var(--space-2) 0;}
+.profile-header__stats strong{display:block;font-size:1.1rem;font-family:var(--font-display);}
+.profile-header__stats span{font-size:.82rem;color:var(--ink-soft);}
+
+/* ---------- Profile grid ---------- */
+.profile-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;}
+.profile-grid__item{aspect-ratio:1/1;background:var(--bg-2);}
+
+/* ---------- Tags ---------- */
+.tag{display:inline-block;font-size:.78rem;font-weight:600;padding:.3em .8em;border-radius:99px;background:var(--bg-2);color:var(--ink-soft);}
+.tag--gradient{background:var(--gradient);color:#fff;}
+
+/* ---------- Notification item ---------- */
+.notif{display:flex;align-items:center;gap:.8em;padding:.7em 0;}
+.notif__avatar{width:44px;height:44px;border-radius:50%;background:var(--bg-2);flex:none;}
+.notif__text{font-size:.88rem;}
+.notif__text strong{font-weight:700;}
+.notif__time{font-size:.78rem;color:var(--ink-soft);}
+.notif__thumb{width:44px;height:44px;border-radius:6px;background:var(--bg-2);flex:none;margin-left:auto;}
+
+/* ---------- Forms ---------- */
+label{display:block;font-weight:600;font-size:.85rem;color:var(--ink);margin-bottom:.5em;}
+input[type="text"],input[type="email"],textarea{
+  width:100%;font-family:var(--font-body);font-size:.95rem;color:var(--ink);
+  background:var(--bg-2);border:1px solid var(--line);border-radius:var(--radius-sm);
+  padding:.8em 1em;
+}
+textarea{min-height:90px;resize:vertical;}
+.field{margin-bottom:var(--space-3);}
+
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.82rem;color:var(--ink-soft);text-align:center;}
+</style>
+</head>
+<body>
+</body>
+</html>

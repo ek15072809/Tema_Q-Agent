@@ -167,6 +167,61 @@ buf = "<|channel>thought\ndone<channel|>visible answer"
 check("stream: closed channel -> answer",
       thinking.visible_for_stream(buf) == "visible answer")
 
+# v5.7.0: unclosed XML <think> tag -> must NOT leak reasoning
+buf = "<think>Actually, let me first check what the actual 26 sites are"
+check("stream: unclosed <think> -> empty",
+      thinking.visible_for_stream(buf) == "",
+      repr(thinking.visible_for_stream(buf)))
+
+# v5.7.0: closed <think> with no answer after -> empty
+buf = "<think>reasoning</think>"
+check("stream: closed <think> no answer -> empty",
+      thinking.visible_for_stream(buf) == "",
+      repr(thinking.visible_for_stream(buf)))
+
+# v5.7.0: closed <think> with answer after -> answer only
+buf = "<think>reasoning</think>visible answer"
+check("stream: closed <think> + answer -> answer",
+      thinking.visible_for_stream(buf) == "visible answer",
+      repr(thinking.visible_for_stream(buf)))
+
+# v5.7.0: text before unclosed <think> -> empty (text was already streamed
+# in a previous delta; while inside <think>, nothing new should appear)
+buf = "visible text<think>hidden reasoning"
+check("stream: text before unclosed <think> -> empty",
+      thinking.visible_for_stream(buf) == "",
+      repr(thinking.visible_for_stream(buf)))
+
+# v5.7.0: the exact scenario the user reported
+buf = ("<think>Actually, let me first check what the actual 26 sites are "
+       "by searching for a definitive list.\n</think>")
+check("stream: user-reported scenario -> empty",
+      thinking.visible_for_stream(buf) == "",
+      repr(thinking.visible_for_stream(buf)))
+
+# v5.7.0: implicit <think> opening (Qwen3 chat template without
+# explicit <think> tag -- only </think> is emitted)
+buf = "I found several good sources. Let me read the Wikipedia page."
+check("stream: implicit think pre-close -> visible (can't know yet)",
+      thinking.visible_for_stream(buf) == buf,
+      repr(thinking.visible_for_stream(buf)))
+
+buf = "I found several good sources.\n</think>"
+check("stream: implicit think post-close -> empty",
+      thinking.visible_for_stream(buf) == "",
+      repr(thinking.visible_for_stream(buf)))
+
+buf = "I found several good sources.\n</think>Here is the answer."
+check("stream: implicit think + answer -> answer only",
+      thinking.visible_for_stream(buf) == "Here is the answer.",
+      repr(thinking.visible_for_stream(buf)))
+
+# v5.7.0: implicit opening with <thought> tag too
+buf = "reasoning here</thought>answer"
+check("stream: implicit <thought> -> answer only",
+      thinking.visible_for_stream(buf) == "answer",
+      repr(thinking.visible_for_stream(buf)))
+
 
 print(f"\n=== Summary: {PASS} passed, {FAIL} failed ===")
 sys.exit(0 if FAIL == 0 else 1)

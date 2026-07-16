@@ -29,8 +29,25 @@ DEFAULT_WORKSPACE = Path(os.environ.get("TEMAQ_WORKSPACE", "./workspace"))
 
 RULES_FILENAME = "AGENTS.md"
 
-DEFAULT_MAX_STEPS   = int(os.environ.get("TEMAQ_MAX_STEPS", "24"))
+DEFAULT_MAX_STEPS   = int(os.environ.get("TEMAQ_MAX_STEPS", "36"))
 DEFAULT_TEMPERATURE = 0.4
+
+# v5.8.0: per-turn budgets for network-heavy tools.  A "turn" is one call
+# to AgentRuntime.step() -- i.e. everything the agent does in response to
+# a single user message, including every tool-loop iteration.  These caps
+# stop the agent from hammering the same handful of pages/searches over
+# and over when a fetch comes back truncated or unhelpful; once a budget
+# is spent, further calls to that tool are intercepted before any network
+# I/O happens and the model is told to answer with what it already has.
+# v8.0.0: webgrep budget raised 1.5x (4 -> 6) to give the agent more room
+# to extract content from fetched pages.  webfetch and websearch are
+# unchanged (4 and 6 respectively) -- those are network-heavy and the
+# original caps prevent excessive retries.
+TOOL_CALL_BUDGETS = {
+    "webfetch":  int(os.environ.get("TEMAQ_MAX_WEBFETCH_PER_TURN",  "4")),
+    "websearch": int(os.environ.get("TEMAQ_MAX_WEBSEARCH_PER_TURN", "6")),
+    "webgrep":   int(os.environ.get("TEMAQ_MAX_WEBGREP_PER_TURN",   "6")),
+}
 
 ALLOW = "allow"
 ASK   = "ask"

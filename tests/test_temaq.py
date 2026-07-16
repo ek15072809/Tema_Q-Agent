@@ -167,6 +167,10 @@ check("BUILD prompt says use write tool for code",
       "call write" in BUILD_AGENT_PROMPT.lower() or "write tool" in BUILD_AGENT_PROMPT.lower())
 check("BUILD prompt says don't paste code",
       "do not paste" in BUILD_AGENT_PROMPT.lower() or "do not" in BUILD_AGENT_PROMPT.lower())
+check("BUILD prompt mentions HTML rule",
+      "HTML" in BUILD_AGENT_PROMPT and "Tailwind" in BUILD_AGENT_PROMPT)
+check("BUILD prompt mentions Alpine",
+      "Alpine" in BUILD_AGENT_PROMPT)
 check("PLAN prompt mentions LANGUAGE rule",
       "LANGUAGE" in PLAN_AGENT_PROMPT)
 
@@ -368,7 +372,7 @@ out = subprocess.run(
     capture_output=True, text=True, cwd=str(PROJECT_ROOT),
 )
 check("--version exits 0", out.returncode == 0, out.stderr)
-check("--version prints v4.5.0", "4.5.0" in out.stdout, out.stdout)
+check("--version prints v5.8.0", "5.8.0" in out.stdout, out.stdout)
 
 out = subprocess.run(
     [sys.executable, str(PROJECT_ROOT / "temaq_agent.py"), "--help"],

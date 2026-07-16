@@ -30,11 +30,11 @@ from rich.markdown import Markdown
 from rich.markup import escape
 
 from .agents import AgentConfig
-from .config import ALLOW, ASK, DENY
+from .config import ALLOW, ASK, DENY, TOOL_CALL_BUDGETS
 from .llm import LlamaCppClient
 from .permissions import PermissionEngine
 from .session import Session
-from .thinking import strip_thinking, has_thinking_tags
+from .thinking import strip_thinking, has_thinking_tags, StreamGate
 from .tools import Tool, ToolContext
 from .tools.todo import TODO_STORE
 
@@ -138,6 +138,7 @@ class AgentRuntime:
         self.auto_mode = auto_mode
         self.max_steps = max_steps or agent.max_steps
         self._prompt_fn = prompt_fn
+        self._tool_call_counts: Dict[str, int] = {}
 
         sys_parts = [agent.system_prompt]
         sys_parts.append(
@@ -154,7 +155,11 @@ class AgentRuntime:
     # ----- permission prompt ---------------------------------------------
 
     def ask_user(self, key: str, target: str) -> str:
-        if self.auto_mode or self.permission.allow_all:
+        # v9.0.0: file-overwrite confirmations ALWAYS prompt, even when
+        # auto-mode or allow-all is on.  Only the "overwrite" key gets
+        # this special treatment; all other permission keys still
+        # short-circuit as before.
+        if key != "overwrite" and (self.auto_mode or self.permission.allow_all):
             return "once"
         from rich.console import Console as _C
         from rich.panel import Panel
@@ -217,6 +222,27 @@ class AgentRuntime:
         tool = self.registry.get(name)
         if not tool:
             return {"error": f"unknown tool: {name}"}
+
+        # v5.8.0: per-turn budget for network-heavy tools (webfetch,
+        # websearch, webgrep).  Enforced here -- before any network I/O --
+        # so a model that keeps re-fetching truncated/unhelpful pages
+        # cannot spend the whole turn doing that.  See
+        # config.TOOL_CALL_BUDGETS.
+        budget = TOOL_CALL_BUDGETS.get(name)
+        if budget is not None:
+            used = self._tool_call_counts.get(name, 0) + 1
+            self._tool_call_counts[name] = used
+            if used > budget:
+                return {
+                    "error": (
+                        f"'{name}' call budget for this turn ({budget}) has "
+                        f"been reached. Do not call '{name}' again this "
+                        f"turn -- answer the user now using the information "
+                        f"you already gathered, and say plainly if some "
+                        f"detail could not be confirmed."
+                    )
+                }
+
         ctx = ToolContext()
         ctx.workdir = self.workspace
         ctx.session_id = self.session.id
@@ -233,6 +259,120 @@ class AgentRuntime:
 
     # ----- main loop -----------------------------------------------------
 
+    def _summarize_old_turns(
+        self, messages: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """v9.0.0: reduce context by summarising completed prior turns.
+
+        A "turn" is the block of messages from one user message up to
+        (but not including) the next user message.  The CURRENT turn
+        (the last one -- the one we are actively processing) is always
+        left untouched so the LLM has full detail for the in-flight
+        task.  All PREVIOUS turns are replaced with a compact summary
+        that preserves:
+          * the user's input (verbatim, truncated to 500 chars),
+          * the final assistant answer (verbatim, truncated to 800),
+          * a one-line list of tools called (name + key arg).
+
+        Tool-result messages and intermediate assistant messages from
+        prior turns are dropped entirely -- the summary carries enough
+        context for the LLM to continue the conversation.
+
+        System messages (role=system) from prior turns are kept as-is
+        (they are usually compaction summaries from earlier /compact
+        runs, or doom-loop interruption notices).
+        """
+        if len(messages) < 2:
+            return messages
+
+        # Split messages into turns.  A turn starts at a user message.
+        turns: List[List[Dict[str, Any]]] = []
+        current: List[Dict[str, Any]] = []
+        for msg in messages:
+            if msg.get("role") == "user" and current:
+                turns.append(current)
+                current = []
+            current.append(msg)
+        if current:
+            turns.append(current)
+
+        if len(turns) < 2:
+            return messages  # only one turn so far -- nothing to compact
+
+        # Summarise every turn except the last one.
+        summarised: List[Dict[str, Any]] = []
+        for i, turn in enumerate(turns[:-1]):
+            # Find the user message (first one in the turn).
+            user_msg = next(
+                (m for m in turn if m.get("role") == "user"), None,
+            )
+            # Find the last assistant message with no tool_calls (the
+            # "final answer").  If none, use the last assistant msg.
+            final_answer = None
+            for m in reversed(turn):
+                if m.get("role") == "assistant":
+                    if not m.get("tool_calls"):
+                        final_answer = m
+                        break
+            if final_answer is None:
+                # No plain assistant message -- maybe the turn ended
+                # mid-tool-call.  Keep the turn as-is.
+                summarised.extend(turn)
+                continue
+
+            # Collect tool calls made during this turn.
+            tool_calls_summary: List[str] = []
+            for m in turn:
+                if m.get("role") == "assistant" and m.get("tool_calls"):
+                    for tc in m["tool_calls"]:
+                        fn = tc.get("function", {})
+                        tname = fn.get("name", "?")
+                        try:
+                            targs = json.loads(
+                                fn.get("arguments", "{}") or "{}",
+                            )
+                        except Exception:
+                            targs = {}
+                        # Show the most relevant single arg.
+                        key_arg = ""
+                        for k in ("filePath", "command", "prompt",
+                                  "path", "pattern", "query", "url"):
+                            if k in targs:
+                                v = str(targs[k])
+                                if len(v) > 50:
+                                    v = v[:47] + "..."
+                                key_arg = f"({k}={v})"
+                                break
+                        tool_calls_summary.append(f"{tname}{key_arg}")
+
+            # Build the summary message.
+            user_text = str(user_msg.get("content", "")) if user_msg else ""
+            if len(user_text) > 500:
+                user_text = user_text[:497] + "..."
+            answer_text = str(final_answer.get("content", ""))
+            if len(answer_text) > 800:
+                answer_text = answer_text[:797] + "..."
+            tools_line = ", ".join(tool_calls_summary) if tool_calls_summary else "(none)"
+
+            summary_content = (
+                f"[compacted turn {i+1}]\n"
+                f"User: {user_text}\n"
+                f"Tools: {tools_line}\n"
+                f"Answer: {answer_text}"
+            )
+            summarised.append({
+                "role": "user",
+                "content": f"[previous turn summary]\n{summary_content}",
+            })
+            summarised.append({
+                "role": "assistant",
+                "content": "(see summary above)",
+            })
+
+        # Append the current (last) turn verbatim.
+        summarised.extend(turns[-1])
+        return summarised
+
     def step(self, user_text: str, console: Console) -> str:
         """Run a full turn: append user msg, loop tool calls, return final text."""
         self.session.add("user", user_text)
@@ -241,14 +381,20 @@ class AgentRuntime:
         last_tool_sig: Optional[str] = None
         repeat_count = 0
         wrote_files_this_turn = False
+        # v5.8.0: reset the per-turn network-tool call budget (see
+        # config.TOOL_CALL_BUDGETS / dispatch_tool).
+        self._tool_call_counts: Dict[str, int] = {}
 
         steps = 0
         final_text = ""
         while steps < self.max_steps:
             steps += 1
+            # v9.0.0: summarise prior turns to reduce context.  The
+            # current turn (last one) is always left untouched.
+            history = self._summarize_old_turns(self.session.messages)
             messages = (
                 [{"role": "system", "content": self.full_system}]
-                + self.session.messages
+                + history
             )
             tools_schema = self.agent.to_json_schema_tools(self.registry)
 
@@ -258,12 +404,53 @@ class AgentRuntime:
             )
             self._on_llm_start(console)
             try:
-                resp = self.client.chat(
+                # v5.7.0: stream the LLM response so the final answer is
+                # rendered to the terminal as it is generated. Tool_call
+                # deltas are accumulated by index, exactly as a
+                # non-streaming client would receive them. Once the
+                # stream ends, the rest of the loop (tool dispatch,
+                # doom-loop check, session save) is unchanged.
+                #
+                # v5.8.0: live text is gated through StreamGate (see
+                # thinking.py) instead of the old print-then-erase
+                # scheme, which printed text optimistically and tried to
+                # erase it again with newline-counting ANSI codes when a
+                # thinking block was later found to apply retroactively
+                # -- unreliable once lines wrap or contain double-width
+                # characters. StreamGate holds back anything ambiguous
+                # until certain it will never need to be retracted, so
+                # nothing is ever printed twice or left behind.
+                stream_buf = ""
+                gate = StreamGate()
+                tc_accum: Dict[int, Dict[str, Any]] = {}
+                for chunk in self.client.chat_stream(
                     messages=messages,
                     tools=tools_schema if tools_schema else None,
                     temperature=self.agent.temperature,
                     max_tokens=20480,
-                )
+                ):
+                    delta_text = chunk.get("content") or ""
+                    if delta_text:
+                        stream_buf += delta_text
+                        new_text = gate.feed(stream_buf)
+                        if new_text:
+                            self._on_stream_delta(console, new_text)
+                    for tc_delta in chunk.get("tool_calls") or []:
+                        idx = tc_delta.get("index", 0)
+                        if idx not in tc_accum:
+                            tc_accum[idx] = {
+                                "id": "",
+                                "type": "function",
+                                "function": {"name": "", "arguments": ""},
+                            }
+                        slot = tc_accum[idx]
+                        if tc_delta.get("id"):
+                            slot["id"] = tc_delta["id"]
+                        fn = tc_delta.get("function", {}) or {}
+                        if fn.get("name"):
+                            slot["function"]["name"] = fn["name"]
+                        if fn.get("arguments"):
+                            slot["function"]["arguments"] += fn["arguments"]
             except BaseException as exc:
                 # `_on_llm_end` is paired with `_on_llm_start`; we must
                 # tear down the spinner / hook state even when the call
@@ -275,28 +462,58 @@ class AgentRuntime:
                 raise
             self._on_llm_end(console)
 
-            choice = (resp.get("choices") or [{}])[0]
-            msg = choice.get("message", {})
-            content = msg.get("content") or ""
-            tool_calls = msg.get("tool_calls") or []
+            # v5.8.0: flush anything StreamGate is still holding (e.g. a
+            # short answer with no thinking tags, which never crossed
+            # the peek threshold and so was never streamed live).
+            tail_text = gate.flush_remainder(stream_buf)
+            if tail_text and gate.any_shown:
+                # Something was already streamed live; just print the
+                # remainder the same way, no re-rendering.
+                self._on_stream_delta(console, tail_text)
+
+            content = stream_buf
+            tool_calls = [tc_accum[i] for i in sorted(tc_accum.keys())]
+            # Tolerate servers that omit the tool_call id -- synthesise
+            # one so the downstream dispatch/session code (which expects
+            # an id) keeps working.
+            for i, tc in enumerate(tool_calls):
+                if not tc.get("id"):
+                    tc["id"] = f"call_stream_{i}"
 
             # Strip thinking tags (Gemma-4 channels + XML tags) for display.
             visible_content = strip_thinking(content)
-            if has_thinking_tags(content) and visible_content:
+            if has_thinking_tags(content):
                 content = visible_content
 
             # v1.3.0: suppress large code blocks from the CUI.
             # If we've already written files this turn, OR the content has
             # a fenced code block > 5 lines, strip the block and show a
             # placeholder instead.  The actual code lives in the workspace.
-            if content:
+            #
+            # v5.8.0: when any text was streamed live via StreamGate, it
+            # (plus the tail flushed above) has already been rendered to
+            # the terminal and we must not call render_assistant_content
+            # again. Only fall back to the rendering hook when nothing
+            # was streamed at all (e.g. the LLM emitted only tool_calls
+            # with no text content, or the whole visible answer never
+            # crossed the streaming threshold).
+            if not gate.any_shown and content:
                 self._render_assistant_content(console, content)
+            elif gate.any_shown:
+                # Ensure the streamed text ends with a newline so the
+                # next panel/marker starts on a fresh line.
+                console.print()
 
             if not tool_calls:
                 final_text = content
                 self.session.add("assistant", content)
                 break
 
+            # Reconstruct a message-shaped dict so the session's
+            # raw_message field (used by /history and /export) keeps
+            # the same shape it had under the non-streaming client.
+            msg = {"role": "assistant", "content": content,
+                   "tool_calls": tool_calls}
             self.session.add("assistant", content,
                              tool_calls=tool_calls, raw_message=msg)
 
@@ -395,6 +612,36 @@ class AgentRuntime:
         Override to tear down whatever `_on_llm_start` set up.  Paired
         calls are guaranteed for the success path; on exception,
         `_on_llm_end` is called before `_render_llm_error`.
+        """
+        return None
+
+    def _on_stream_delta(self, console: Console, text: str) -> None:
+        """Hook called for each streamed content delta (v5.7.0).
+
+        The default implementation prints the delta as raw text with no
+        markup/highlighting so partial Markdown doesn't get mangled, and
+        flushes so the user sees the text arrive in real time.
+        Subclasses (e.g. ``FixAgentRuntime``) override this to also tear
+        down the spinner before the first delta lands.
+        """
+        console.print(text, end="", markup=False, highlight=False)
+        try:
+            console.file.flush()
+        except Exception:
+            pass
+
+    def _on_stream_rewind(self, console: Console, newlines: int) -> None:
+        """Deprecated no-op, kept only so any external subclass that still
+        overrides this hook doesn't break on upgrade (v5.8.0).
+
+        The v5.7.0 implementation erased previously streamed text with
+        ANSI cursor-movement codes whenever a thinking block was found to
+        apply retroactively. That erase relied on counting newline
+        characters, which does not account for terminal line-wrapping or
+        double-width characters, and could leave stray text behind. As of
+        v5.8.0 the runtime no longer prints anything that might need to
+        be retracted in the first place (see `StreamGate` in
+        thinking.py), so this hook is never called.
         """
         return None
 

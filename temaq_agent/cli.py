@@ -82,6 +82,32 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             "main profile."
         ),
     )
+    # --- v6.0.0: --server mode (browser CUI) -----------------------------
+    # When set, the agent does NOT start a terminal CUI.  Instead it
+    # launches a small HTTP server (see temaq_agent.web.server) that
+    # serves a single HTML page reproducing the FixCUI layout.  Any
+    # device on the network can connect and operate the agent.
+    p.add_argument(
+        "--server", action="store_true",
+        help=(
+            "v6.0.0: launch a web server instead of the terminal CUI. "
+            "Any device on the LAN can open the URL and use the agent "
+            "through a browser; the page reproduces the FixCUI layout "
+            "(welcome panel, > prompt, tool markers, spinner) and "
+            "supports PC + portrait-smartphone (no horizontal scroll)."
+        ),
+    )
+    p.add_argument(
+        "--host", default="0.0.0.0",
+        help=(
+            "v6.0.0: bind address for --server mode (default: 0.0.0.0 "
+            "so other devices on the LAN can connect)."
+        ),
+    )
+    p.add_argument(
+        "--port", type=int, default=8765,
+        help="v6.0.0: TCP port for --server mode (default: 8765).",
+    )
     p.add_argument("--version", action="version",
                    version=f"{APP_NAME} {__version__}")
     return p.parse_args(argv)
@@ -117,6 +143,11 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
     corresponding tool instances are included.  When neither flag is
     set, this function is byte-for-byte identical to the v3.1.0
     implementation.
+
+    v6.0.0: when ``--server`` is set, the returned runtime is a plain
+    ``AgentRuntime`` (NOT a FixAgentRuntime) -- the web CUI uses its
+    own ``WebAgentRuntime`` subclass, which wraps a plain runtime so
+    the web rendering hooks are the *only* overrides in play.
     """
     ensure_dirs()
     agents = builtin_agents()
@@ -159,12 +190,20 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
             agent, include_browser=browser_on,
         )
 
-    runtime_cls = AgentRuntime
-    if not getattr(args, "classic", False):
-        # Imported lazily so the classic-only path doesn't pay for the
-        # extra module import.
-        from .cui_fix import FixAgentRuntime
-        runtime_cls = FixAgentRuntime
+    # v6.0.0: --server mode uses a plain AgentRuntime; the web CUI
+    # builds its own WebAgentRuntime subclass around it.  We still
+    # honour --classic for the terminal path (it has no effect on
+    # --server).
+    server_on = bool(getattr(args, "server", False))
+    if server_on:
+        runtime_cls = AgentRuntime
+    else:
+        runtime_cls = AgentRuntime
+        if not getattr(args, "classic", False):
+            # Imported lazily so the classic-only path doesn't pay for the
+            # extra module import.
+            from .cui_fix import FixAgentRuntime
+            runtime_cls = FixAgentRuntime
 
     runtime = runtime_cls(
         agent=agent, client=client, session=sess,
@@ -192,8 +231,59 @@ def main(argv: Optional[List[str]] = None) -> int:
             "[dim]  start one with:  llama-server -m model.gguf "
             "--port 8080 --jinja[/]"
         )
-        if not args.prompt:
+        if not args.prompt and not getattr(args, "server", False):
             console.print("[dim]  the agent will still start; you can fix the server and retry.[/]")
+
+    # ----- v6.0.0: --server short-circuit ----------------------------
+    # When --server is set, hand off to the web CUI and return.  This
+    # path does not touch the terminal CUI at all; everything below
+    # this block is the original (terminal) main().
+    if getattr(args, "server", False):
+        from .web.server import run_server
+        from .web.broadcast import BroadcastBus
+        from .web.web_cui import WebCUI, WebAgentRuntime, _CapturingConsole
+
+        # Re-load the project rules so we can hand them to the WebCUI
+        # (the WebCUI mirrors FixCUI which keeps a separate rules_text
+        # attribute for /rules).
+        server_rules_text = load_rules(runtime.workspace)
+
+        # Pick an initial column width that fits a typical PC browser.
+        # The first browser to connect will report its actual width
+        # via /resize, which will resize the capturing console.
+        holder = _CapturingConsole(width=100)
+        bus = BroadcastBus()
+        # Replace the plain AgentRuntime with a WebAgentRuntime that
+        # shares the same agent / client / session / registry but
+        # overrides the rendering hooks to capture output for the bus.
+        web_runtime = WebAgentRuntime(
+            agent=runtime.agent,
+            client=runtime.client,
+            session=runtime.session,
+            registry=runtime.registry,
+            workspace=runtime.workspace,
+            rules_text=server_rules_text,
+            auto_mode=runtime.auto_mode,
+            max_steps=runtime.max_steps,
+            bus=bus,
+            console_holder=holder,
+        )
+        ACTIVE_RUNTIME[0] = web_runtime
+
+        agents = builtin_agents()
+        cui = WebCUI(
+            runtime=web_runtime,
+            agents=agents,
+            rules_text=server_rules_text,
+            auto_mode=runtime.auto_mode,
+            bus=bus,
+            console_holder=holder,
+        )
+        return run_server(
+            cui=cui, bus=bus, holder=holder,
+            host=args.host, port=args.port,
+        )
+
     if args.prompt:
         # v4.0.0: in --security mode with --prompt, print a one-line
         # notice so the user knows the security preamble and the

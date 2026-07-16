@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kernbrück Industrial — Corporate Design System (製造業/エンジニアリング)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Kernbrück Industrial" — 製造業 / エンジニアリング企業
+   コンセプト: 精密機器・産業機械メーカーのコーポレートサイト。
+   スチールグレーを基調に、注意喚起・強調用のセーフティオレンジを
+   差し色として使う。コンデンス書体の力強い見出しと、
+   仕様値を扱いやすいモノスペースの数値表現。
+
+   トークン:
+   --steel      : ブランドカラー(濃灰)
+   --steel-2    : やや明るい鋼色
+   --orange     : アクセント(セーフティオレンジ)
+   --bg         : 背景
+   --bg-2       : セクション区切り背景
+   --ink        : 本文
+   --ink-soft   : 副次テキスト
+   --line       : 罫線
+   ============================================================ */
+:root{
+  --steel:#22262B;
+  --steel-2:#3A4048;
+  --orange:#E4640A;
+  --orange-soft:#FDE6D4;
+  --bg:#F4F4F2;
+  --bg-2:#E7E7E3;
+  --ink:#1C1E20;
+  --ink-soft:#5C6167;
+  --line:#D2D2CC;
+  --white:#FFFFFF;
+
+  --font-display:'Barlow Condensed', sans-serif;
+  --font-body:'Barlow', sans-serif;
+  --font-mono:'Roboto Mono', monospace;
+
+  --space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6.4rem;
+  --radius-sm:2px;--radius-md:4px;
+  --container:1200px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font-body);font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important;}}
+
+/* ---------- Typography ---------- */
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--steel);margin:0 0 var(--space-3);font-weight:700;letter-spacing:0;text-transform:uppercase;}
+h1{font-size:clamp(2.8rem,6vw,5rem);line-height:1.02;}
+h1 .accent{color:var(--orange);}
+h2{font-size:clamp(1.9rem,3.2vw,2.6rem);line-height:1.1;}
+h3{font-size:1.3rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);font-family:var(--font-body);text-transform:none;}
+p.lede{font-size:1.15rem;color:var(--ink);}
+.eyebrow{
+  display:flex;align-items:center;gap:.6em;font-family:var(--font-mono);font-size:.78rem;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--orange);margin-bottom:var(--space-3);
+}
+.eyebrow::before{content:'';width:24px;height:3px;background:var(--orange);}
+a{color:var(--orange);font-weight:600;text-decoration:none;}
+a:hover{text-decoration:underline;}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+  outline:2px solid var(--orange);outline-offset:2px;
+}
+::selection{background:var(--orange);color:#fff;}
+
+/* ---------- Layout ---------- */
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}
+.section{padding:var(--space-6) 0;}
+.section--alt{background:var(--bg-2);}
+.section--dark{background:var(--steel);color:#E4E4E1;}
+.section--dark h2,.section--dark h3{color:#fff;}
+.section--dark p{color:#A9ADB2;}
+.grid{display:grid;gap:var(--space-4);}
+.grid-2{grid-template-columns:repeat(2,1fr);}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+.grid-4{grid-template-columns:repeat(4,1fr);}
+@media (max-width:900px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr;}.container{padding:0 var(--space-3);}}
+
+/* ---------- Nav ---------- */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:2px solid var(--steel);}
+.nav__logo{font-family:var(--font-display);font-size:1.5rem;font-weight:700;text-transform:uppercase;color:var(--steel);letter-spacing:.02em;}
+.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-family:var(--font-mono);font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;}
+.nav__links a{color:var(--ink);}
+.nav__links a:hover{color:var(--orange);}
+
+/* ---------- Buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;gap:.6em;font-family:var(--font-display);font-weight:700;
+  font-size:1rem;letter-spacing:.03em;text-transform:uppercase;
+  padding:.9em 1.9em;border-radius:var(--radius-sm);border:2px solid var(--steel);
+  cursor:pointer;transition:all .15s ease;text-decoration:none;
+}
+.btn--primary{background:var(--orange);color:#fff;border-color:var(--orange);}
+.btn--primary:hover{background:#C2540A;border-color:#C2540A;}
+.btn--secondary{background:transparent;color:var(--steel);}
+.btn--secondary:hover{background:var(--steel);color:#fff;}
+.btn--on-dark{border-color:#fff;color:#fff;}
+.btn--on-dark:hover{background:var(--orange);border-color:var(--orange);}
+
+/* ---------- Spec table(仕様値の表示に強いモノスペース使い) ---------- */
+.spec-table{width:100%;border-collapse:collapse;font-family:var(--font-mono);font-size:.88rem;}
+.spec-table th,.spec-table td{text-align:left;padding:.9em 1em;border-bottom:1px solid var(--line);}
+.spec-table th{width:40%;color:var(--ink-soft);font-weight:400;text-transform:uppercase;letter-spacing:.04em;font-size:.72rem;}
+.spec-table td{color:var(--steel);font-weight:500;}
+
+/* ---------- Stat block(実績数値) ---------- */
+.stat__value{font-family:var(--font-display);font-size:3rem;font-weight:700;color:var(--steel);line-height:1;}
+.stat__value .unit{font-family:var(--font-mono);font-size:1.1rem;color:var(--orange);}
+.stat__label{font-family:var(--font-mono);font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin-top:.5em;}
+
+/* ---------- Cards ---------- */
+.card{background:var(--white);border:1px solid var(--line);padding:var(--space-4);}
+.card--product{padding:0;overflow:hidden;}
+.card--product .card__media{aspect-ratio:4/3;background:var(--bg-2);}
+.card--product .card__body{padding:var(--space-3);border-top:2px solid var(--steel);}
+.card__meta{font-family:var(--font-mono);font-size:.7rem;color:var(--orange);text-transform:uppercase;letter-spacing:.05em;margin-bottom:var(--space-1);}
+
+/* ---------- Process steps(製造工程) ---------- */
+.process{counter-reset:step;display:grid;gap:var(--space-4);}
+.process__step{position:relative;padding-left:3.4rem;}
+.process__step::before{
+  counter-increment:step;content:counter(step,decimal-leading-zero);
+  position:absolute;left:0;top:0;font-family:var(--font-display);font-size:1.1rem;font-weight:700;
+  color:#fff;background:var(--steel);width:2.4rem;height:2.4rem;
+  display:flex;align-items:center;justify-content:center;
+}
+.process__step:nth-child(odd)::before{background:var(--orange);}
+
+/* ---------- Timeline(沿革) ---------- */
+.timeline{border-left:2px solid var(--line);padding-left:var(--space-4);}
+.timeline__item{position:relative;padding-bottom:var(--space-4);}
+.timeline__item::before{content:'';position:absolute;left:calc(-1 * var(--space-4) - 5px);top:.3em;width:10px;height:10px;background:var(--orange);}
+.timeline__year{font-family:var(--font-display);font-size:1.2rem;font-weight:700;color:var(--steel);}
+
+/* ---------- Tags / certification badges ---------- */
+.tag{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;padding:.35em .8em;border:1px solid var(--line);color:var(--ink-soft);}
+.tag--cert{border-color:var(--steel);color:var(--steel);font-weight:600;}
+.tag--orange{background:var(--orange-soft);border-color:transparent;color:#B4520A;}
+
+/* ---------- Forms ---------- */
+label{display:block;font-family:var(--font-mono);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin-bottom:.5em;}
+input[type="text"],input[type="email"],input[type="tel"],textarea,select{
+  width:100%;font-family:var(--font-body);font-size:1rem;color:var(--ink);
+  background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);
+  padding:.8em 1em;
+}
+input:focus,textarea:focus{border-color:var(--orange);}
+textarea{min-height:120px;resize:vertical;}
+.field{margin-bottom:var(--space-3);}
+
+/* ---------- Blockquote(導入事例の声) ---------- */
+blockquote{
+  font-family:var(--font-body);font-weight:500;font-size:1.4rem;line-height:1.5;color:var(--steel);
+  margin:var(--space-4) 0;padding-left:var(--space-4);border-left:4px solid var(--orange);
+}
+blockquote cite{display:block;font-family:var(--font-mono);font-weight:400;font-size:.78rem;color:var(--ink-soft);margin-top:var(--space-2);text-transform:uppercase;}
+
+.footer{background:var(--steel);color:#A9ADB2;padding:var(--space-5) 0;font-family:var(--font-mono);font-size:.8rem;}
+.footer a{color:#A9ADB2;}
+.footer h4{color:#fff;font-family:var(--font-display);text-transform:uppercase;font-size:1rem;margin-bottom:var(--space-2);}
+</style>
+</head>
+<body>
+</body>
+</html>

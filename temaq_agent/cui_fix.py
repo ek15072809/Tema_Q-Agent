@@ -132,7 +132,6 @@ SLASH_COMMANDS: Dict[str, str] = {
     "/rules":    "show loaded project rules",
     "/save":     "force-save the current session",
     "/export":   "export current session to markdown",
-    "/todo":     "show current todos",
     "/history":  "show this session's conversation history",
     "/models":   "show configured model + server status",
     "/workspace":"show / open the workspace directory",
@@ -662,6 +661,22 @@ class FixAgentRuntime(AgentRuntime):
     def _on_llm_end(self, console: Console) -> None:
         self._spinner.stop()
 
+    def _on_stream_delta(self, console: Console, text: str) -> None:
+        """v5.7.0: render streamed content deltas live.
+
+        The spinner is stopped the first time a delta arrives (it
+        would otherwise overwrite the streamed text every ~90ms), then
+        the delta is printed as raw text.  Subsequent deltas find the
+        spinner already stopped, so they just append.
+        """
+        if self._spinner.is_running():
+            self._spinner.stop()
+        console.print(text, end="", markup=False, highlight=False)
+        try:
+            console.file.flush()
+        except Exception:
+            pass
+
     def _render_llm_error(self, console: Console, exc: Exception) -> None:
         console.print(
             f"[{COLOR_ERROR}]Error:[/] [{COLOR_ERROR}]{escape(str(exc))}[/]"
@@ -1027,9 +1042,6 @@ class FixCUI:
             self.console.print(f"[green]saved[/] {self.runtime.session.id}")
         elif cmd == "/export":
             self._export()
-        elif cmd == "/todo":
-            todos = TODO_STORE.get(self.runtime.session.id, [])
-            self._render_todos(todos)
         elif cmd == "/history":
             self._show_history()
         elif cmd == "/models":
@@ -1166,25 +1178,6 @@ class FixCUI:
             lines.append("")
         out_path.write_text("\n".join(lines), encoding="utf-8")
         self.console.print(f"[green]Exported to[/] {out_path}")
-
-    def _render_todos(self, todos: List[Dict[str, Any]]) -> None:
-        if not todos:
-            self.console.print("[dim]no todos.[/]")
-            return
-        t = Table(border_style="dim")
-        t.add_column("status", style="cyan")
-        t.add_column("pri")
-        t.add_column("content")
-        for td in todos:
-            st = td.get("status", "?")
-            # Use plain ASCII markers -- no emojis, no Unicode symbols.
-            icon = {
-                "completed":   "[green]x[/]",
-                "in_progress": "[yellow]~[/]",
-                "pending":     "[dim]o[/]",
-            }.get(st, "?")
-            t.add_row(icon, td.get("priority", ""), td.get("content", ""))
-        self.console.print(t)
 
     def _show_history(self) -> None:
         """List this session's conversation turns.

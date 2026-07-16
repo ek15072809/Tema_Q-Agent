@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-4.5.0-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-9.0.0-informational.svg)](temaq_agent/__init__.py)
 
 Tema_Q-Agent is a Claude-Code-style, terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
@@ -38,6 +38,8 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 - **Minimalist or classic TUI** — a compact default terminal UI, or `--classic` for the original `rich` + `prompt_toolkit` interface.
 - **Optional `--security` mode** — registers a `security_search` tool backed by a user-editable, Markdown-based RAG knowledge base (`security.md`) that the agent consults before generating or reviewing code, so it can recognize and refuse malware-like or phishing-like patterns.
 - **Optional `--browser` mode** — a private (incognito), Playwright-driven Chromium tool (`navigate`, `snapshot`, `click`, `type`, `close`) that shares no cookies, credentials, or history with your main browser profile.
+- **Optional `--server` mode** — launches a stdlib-only HTTP server that reproduces the terminal UI in a browser, so any device on the LAN can connect and operate the agent (see [Usage](#usage) for `--host`/`--port`).
+- **Bundled sample templates** — the `read`/`edit`/`list` tools can browse and copy from a set of read-only starter HTML templates under `sample/` without ever mutating the originals.
 - **Project rules** — drop an `AGENTS.md` into your workspace (or `~/.temaq/AGENTS.md` globally) to give the agent persistent project-specific instructions.
 
 ## Architecture
@@ -53,16 +55,19 @@ Tema_Q-Agent/
 │   ├── runtime.py            # agent tool-call loop
 │   ├── agents.py             # built-in agent presets (build / plan)
 │   ├── agents_security.py    # security-mode prompt augmentation
-│   ├── agents_browser.py     # browser-mode prompt augmentation
 │   ├── llm.py                 # minimal OpenAI-compatible llama.cpp client
+│   ├── http_util.py           # shared HTTP helpers for the llama.cpp client
 │   ├── permissions.py         # three-state permission engine
 │   ├── sandbox.py             # destructive shell-command filter
 │   ├── security_rag.py        # security.md indexer / retriever
 │   ├── session.py             # session persistence
 │   ├── subagent.py            # sub-agent (task tool) dispatch
 │   ├── rules.py               # AGENTS.md project-rule loader
+│   ├── thinking.py            # strips model-emitted reasoning from visible output
 │   ├── cui.py / cui_fix.py    # terminal UI implementations
-│   └── tools/                 # individual tool implementations
+│   ├── sample/                 # bundled read-only HTML templates (used by read/edit/list tools)
+│   ├── tools/                  # individual tool implementations (incl. browser.py, security_search.py)
+│   └── web/                    # HTTP server + browser-based CUI for --server mode
 ├── scripts/                # smoke / visual-check scripts
 └── tests/                  # unit tests + mock llama.cpp server
 ```
@@ -120,7 +125,8 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
                      [--prompt PROMPT] [--session SESSION] [--auto]
                      [--max-steps MAX_STEPS] [--timeout TIMEOUT]
                      [--workspace WORKSPACE] [--classic] [--security]
-                     [--browser] [--version]
+                     [--browser] [--server] [--host HOST] [--port PORT]
+                     [--version]
 ```
 
 | Flag | Description |
@@ -137,6 +143,9 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--classic` | Use the original `TemaQCUI` instead of the default minimalist TUI |
 | `--security` | Enable security mode (see [below](#security-mode)) |
 | `--browser` | Enable the sandboxed Playwright browser tool |
+| `--server` | Launch a web server instead of the terminal CUI, so any device on the LAN can operate the agent from a browser |
+| `--host HOST` | Bind address for `--server` mode (default: `0.0.0.0`) |
+| `--port PORT` | TCP port for `--server` mode (default: `8765`) |
 | `--version` | Print the version and exit |
 
 Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, and `TEMAQ_MAX_STEPS`.
@@ -174,7 +183,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: A Single-Purpose, Local-First AI Coding Agent Powered by llama.cpp},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {4.5.0}
+  version = {9.0.0}
 }
 ```
 

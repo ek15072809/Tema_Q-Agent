@@ -5,7 +5,7 @@ import subprocess
 from typing import Any, Dict
 
 from .. import sandbox
-from . import Tool, ToolContext
+from . import Tool, ToolContext, confirm_overwrite, find_overwrite_targets
 from ..config import DENY, ASK
 
 
@@ -40,6 +40,14 @@ class BashTool(Tool):
             if choice == "reject":
                 return {"error": "bash rejected by user", "stdout": "",
                         "stderr": "", "exitCode": -1}
+        # v5.7.0: best-effort detection of mv/cp/> patterns that would
+        # overwrite an existing workspace file.  Each existing target is
+        # confirmed in Python (not via the LLM).  If any target is
+        # rejected, the whole command is aborted.
+        for target in find_overwrite_targets(cmd, ctx.workdir):
+            if not confirm_overwrite(target, ctx):
+                return {"error": f"overwrite rejected by user: {target}",
+                        "stdout": "", "stderr": "", "exitCode": -1}
         try:
             proc = subprocess.run(
                 cmd, shell=True, cwd=str(ctx.workdir),

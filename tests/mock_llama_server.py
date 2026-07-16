@@ -2,6 +2,14 @@
 
 Now emits Gemma-4 style <|channel>thought blocks to verify the new
 thinking-tag stripper handles them correctly.
+
+v5.7.0: also supports `stream: true` requests by replying with SSE
+`data:` chunks -- one for the content delta, one per tool_call (split
+into id+name and arguments halves so the runtime's accumulator is
+exercised the same way a real llama.cpp stream would exercise it),
+and a final chunk with the appropriate finish_reason.  Non-streaming
+requests still receive the original single-JSON response, so any
+existing non-streaming caller is unaffected.
 """
 import json
 import threading
@@ -112,6 +120,52 @@ _state = {"idx": 0}
 _lock = threading.Lock()
 
 
+def _pick_response(req):
+    """Pop the next scripted (content, tool_calls) pair from the queue.
+
+    Also rewrites the PLACEHOLDER filePath in turn 2 by inspecting the
+    most recent tool message in the request (so the read call targets
+    a file the previous glob actually returned).
+    """
+    with _lock:
+        idx = _state["idx"]
+        if idx < len(SCRIPTED):
+            content, tool_calls = SCRIPTED[idx]
+            _state["idx"] += 1
+        else:
+            content, tool_calls = "(no more scripted responses)", None
+
+    if tool_calls and "PLACEHOLDER" in json.dumps(tool_calls):
+        for m in reversed(req.get("messages", [])):
+            if m.get("role") == "tool":
+                try:
+                    result = json.loads(m.get("content", "{}"))
+                    files = result.get("files", [])
+                    if files:
+                        tool_calls[0]["function"]["arguments"] = json.dumps(
+                            {"filePath": files[0]}
+                        )
+                        break
+                except Exception:
+                    pass
+
+    return content, tool_calls
+
+
+def _build_chunk(req, delta, finish_reason=None):
+    return {
+        "id": "chatcmpl-mock",
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": req.get("model", "mock-model"),
+        "choices": [{
+            "index": 0,
+            "delta": delta,
+            "finish_reason": finish_reason,
+        }],
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -134,28 +188,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": str(exc)})
             return
 
-        with _lock:
-            idx = _state["idx"]
-            if idx < len(SCRIPTED):
-                content, tool_calls = SCRIPTED[idx]
-                _state["idx"] += 1
-            else:
-                content, tool_calls = "(no more scripted responses)", None
+        content, tool_calls = _pick_response(req)
 
-        if tool_calls and "PLACEHOLDER" in json.dumps(tool_calls):
-            for m in reversed(req.get("messages", [])):
-                if m.get("role") == "tool":
-                    try:
-                        result = json.loads(m.get("content", "{}"))
-                        files = result.get("files", [])
-                        if files:
-                            tool_calls[0]["function"]["arguments"] = json.dumps(
-                                {"filePath": files[0]}
-                            )
-                            break
-                    except Exception:
-                        pass
+        if req.get("stream"):
+            self._send_streaming_response(content, tool_calls, req)
+        else:
+            self._send_non_streaming_response(content, tool_calls, req)
 
+    def _send_non_streaming_response(self, content, tool_calls, req):
+        """Original v1.3.5 behaviour -- single JSON body."""
         msg = {"role": "assistant", "content": content}
         if tool_calls:
             msg["tool_calls"] = tool_calls
@@ -168,6 +209,58 @@ class Handler(BaseHTTPRequestHandler):
             "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
         }
         self._send_json(200, resp)
+
+    def _send_streaming_response(self, content, tool_calls, req):
+        """v5.7.0 -- SSE chunks that mirror what llama.cpp would emit.
+
+        Chunk sequence:
+          1. one content chunk (the full text in a single delta)
+          2. for each tool_call: an id+name chunk, then an arguments chunk
+          3. a final empty-delta chunk carrying the finish_reason
+          4. the literal `data: [DONE]` sentinel
+        """
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+
+        def write_chunk(chunk):
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            self.wfile.flush()
+
+        if content:
+            write_chunk(_build_chunk(req, {"content": content}))
+
+        if tool_calls:
+            for i, tc in enumerate(tool_calls):
+                # First half: id + name + empty arguments string.
+                write_chunk(_build_chunk(req, {
+                    "tool_calls": [{
+                        "index": i,
+                        "id": tc["id"],
+                        "type": "function",
+                        "function": {
+                            "name": tc["function"]["name"],
+                            "arguments": "",
+                        },
+                    }],
+                }))
+                # Second half: arguments string (could be split further
+                # in a real server, but a single chunk is enough to
+                # exercise the runtime's accumulator).
+                write_chunk(_build_chunk(req, {
+                    "tool_calls": [{
+                        "index": i,
+                        "function": {
+                            "arguments": tc["function"]["arguments"],
+                        },
+                    }],
+                }))
+
+        finish_reason = "tool_calls" if tool_calls else "stop"
+        write_chunk(_build_chunk(req, {}, finish_reason=finish_reason))
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
 
     def _send_json(self, code, payload):
         data = json.dumps(payload).encode()

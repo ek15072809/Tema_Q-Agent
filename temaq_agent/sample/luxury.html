@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maison Noir — Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400&family=Jost:wght@300;400;500&family=Space+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Maison Noir"
+   コンセプト: ハイエンドファッション/ジュエリーブランド。
+   漆黒の背景に象牙色の本文、金(ゴールド)の一点差し色。
+   極端なコントラストのモダンセリフ大見出し + 細身サンセリフ本文。
+   装飾は最小限、余白を贅沢に使う。
+
+   トークン:
+   --bg        : 背景(漆黒)
+   --bg-2      : パネル背景(わずかに明るい黒)
+   --ivory     : 本文色
+   --ivory-dim : 副次テキスト
+   --gold      : アクセント(金)
+   --wine      : 副アクセント(深いワインレッド、控えめ使用)
+   --line      : 罫線(極細・低コントラスト)
+   ============================================================ */
+:root{
+  --bg:#0A0A0B;
+  --bg-2:#141416;
+  --ivory:#F3EEE3;
+  --ivory-dim:#9C968A;
+  --gold:#C9A24B;
+  --gold-dim:#8A7333;
+  --wine:#5A2430;
+  --line:#2A2926;
+
+  --font-display:'Bodoni Moda', 'Times New Roman', serif;
+  --font-body:'Jost', sans-serif;
+  --font-mono:'Space Mono', monospace;
+
+  --space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.6rem;--space-5:4.4rem;--space-6:7rem;
+  --radius-sm:0px;--radius-md:0px;
+  --container:1200px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{
+  margin:0;background:var(--bg);color:var(--ivory);
+  font-family:var(--font-body);font-weight:300;font-size:16px;line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important;}}
+
+/* ---------- Typography ---------- */
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ivory);margin:0 0 var(--space-3);font-weight:400;letter-spacing:.01em;}
+h1{font-size:clamp(2.8rem,6.5vw,5.6rem);line-height:1.02;}
+h1 em{font-style:italic;color:var(--gold);}
+h2{font-size:clamp(2rem,3.6vw,3rem);line-height:1.1;}
+h3{font-size:1.4rem;font-weight:400;}
+p{margin:0 0 var(--space-3);color:var(--ivory-dim);font-weight:300;}
+p.lede{font-size:1.15rem;color:var(--ivory);}
+.eyebrow{
+  font-family:var(--font-mono);font-size:.7rem;letter-spacing:.3em;text-transform:uppercase;
+  color:var(--gold);display:block;margin-bottom:var(--space-3);
+}
+a{color:var(--gold);text-decoration:none;border-bottom:1px solid var(--gold-dim);}
+a:hover{border-color:var(--gold);}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
+  outline:1px solid var(--gold);outline-offset:4px;
+}
+::selection{background:var(--gold);color:var(--bg);}
+
+/* ---------- Layout ---------- */
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-5);}
+.section{padding:var(--space-6) 0;}
+.section--alt{background:var(--bg-2);}
+.grid{display:grid;gap:var(--space-4);}
+.grid-2{grid-template-columns:repeat(2,1fr);}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+@media (max-width:900px){.grid-2,.grid-3{grid-template-columns:1fr;}.container{padding:0 var(--space-3);}}
+.rule{border:none;border-top:1px solid var(--line);margin:var(--space-4) 0;}
+.rule--gold{border-top:1px solid var(--gold-dim);width:60px;margin:var(--space-3) 0;}
+
+/* ---------- Nav ---------- */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-4) 0;border-bottom:1px solid var(--line);}
+.nav__logo{font-family:var(--font-display);font-size:1.4rem;letter-spacing:.06em;color:var(--ivory);}
+.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-family:var(--font-mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;}
+.nav__links a{color:var(--ivory-dim);border:none;}
+.nav__links a:hover{color:var(--gold);}
+
+/* ---------- Buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;gap:.8em;font-family:var(--font-mono);
+  font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;
+  padding:1.1em 2.2em;border:1px solid var(--gold);cursor:pointer;
+  transition:all .25s ease;text-decoration:none;
+}
+.btn--primary{background:var(--gold);color:var(--bg);}
+.btn--primary:hover{background:transparent;color:var(--gold);}
+.btn--secondary{background:transparent;color:var(--ivory);border-color:var(--ivory-dim);}
+.btn--secondary:hover{border-color:var(--gold);color:var(--gold);}
+
+/* ---------- Cards ---------- */
+.card{background:var(--bg-2);border:1px solid var(--line);padding:var(--space-4);}
+.card--product{padding:0;}
+.card--product .card__media{aspect-ratio:3/4;background:linear-gradient(160deg,#1A1A1C,#0A0A0B);}
+.card--product .card__body{padding:var(--space-3) 0 0;}
+.card__meta{font-family:var(--font-mono);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-dim);margin-bottom:var(--space-1);}
+.card__price{font-family:var(--font-display);font-size:1.2rem;color:var(--ivory);}
+
+/* ---------- Tags ---------- */
+.tag{display:inline-block;font-family:var(--font-mono);font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;padding:.4em .9em;border:1px solid var(--gold-dim);color:var(--gold);}
+.tag--filled{background:var(--gold);color:var(--bg);border-color:var(--gold);}
+
+/* ---------- Forms ---------- */
+label{display:block;font-family:var(--font-mono);font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ivory-dim);margin-bottom:.6em;}
+input[type="text"],input[type="email"],textarea,select{
+  width:100%;font-family:var(--font-body);font-weight:300;font-size:1rem;color:var(--ivory);
+  background:transparent;border:none;border-bottom:1px solid var(--line);border-radius:0;
+  padding:.9em .2em;
+}
+input:focus,textarea:focus{border-bottom-color:var(--gold);}
+textarea{min-height:110px;resize:vertical;}
+.field{margin-bottom:var(--space-4);}
+
+/* ---------- Blockquote ---------- */
+blockquote{
+  font-family:var(--font-display);font-style:italic;font-size:2rem;line-height:1.35;color:var(--ivory);
+  margin:var(--space-5) 0;padding-left:var(--space-4);border-left:1px solid var(--gold);
+}
+blockquote cite{display:block;font-family:var(--font-mono);font-style:normal;font-size:.7rem;letter-spacing:.1em;color:var(--gold-dim);margin-top:var(--space-3);text-transform:uppercase;}
+
+/* ---------- Table ---------- */
+table{width:100%;border-collapse:collapse;font-size:.9rem;}
+th,td{text-align:left;padding:1em;border-bottom:1px solid var(--line);}
+th{font-family:var(--font-mono);font-size:.65rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ivory-dim);}
+
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;font-family:var(--font-mono);font-size:.72rem;letter-spacing:.05em;color:var(--ivory-dim);}
+</style>
+</head>
+<body>
+</body>
+</html>
