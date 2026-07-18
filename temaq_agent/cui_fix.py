@@ -74,6 +74,7 @@ the original `TemaQCUI` so users get the same commands in either mode.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -97,6 +98,7 @@ try:
     from prompt_toolkit.history import FileHistory as _PTFileHistory
     from prompt_toolkit.completion import WordCompleter as _PTWordCompleter
     from prompt_toolkit.styles import Style as _PTStyle
+    from prompt_toolkit.formatted_text import HTML as _PTHTML
     _HAS_PROMPT_TOOLKIT = True
 except ImportError:
     _HAS_PROMPT_TOOLKIT = False
@@ -104,6 +106,7 @@ except ImportError:
     _PTFileHistory   = None
     _PTWordCompleter = None
     _PTStyle         = None
+    _PTHTML          = None
 
 from .agents import AgentConfig, builtin_agents
 from .config import (
@@ -770,6 +773,15 @@ class FixCUI:
                     "prompt": "fg:#56B6C2 bold",
                     "":       "fg:#ABB2BF",
                 }),
+                # `_pin_footer()` already places the ">" prompt on the
+                # terminal's last row.  prompt_toolkit's own default
+                # (reserve_space_for_menu=8) reserves extra blank rows
+                # below the prompt for a completion popup at all times,
+                # which would push our already-bottom-pinned prompt
+                # further down and scroll the screen.  The completion
+                # menu still opens fine on demand; it just isn't given
+                # permanently reserved space when idle.
+                reserve_space_for_menu=0,
             )
             self._has_pt = True
         else:
@@ -789,6 +801,25 @@ class FixCUI:
         runtime._prompt_fn = self._prompt_raw
 
     # ----- low-level input ------------------------------------------------
+
+    def _pt_prompt_prefix(self):
+        """Render ``PROMPT_PREFIX`` for the real prompt_toolkit session.
+
+        ``PROMPT_PREFIX`` is written using Rich markup (e.g.
+        ``"[bold cyan]>[/] "``) because ``_SimplePromptSession`` (the
+        fallback used when prompt_toolkit isn't installed) strips that
+        markup itself before calling the builtin ``input()``.  The real
+        ``prompt_toolkit.PromptSession.prompt()`` has no idea what Rich
+        markup is, though -- passed a plain string, it just prints it
+        verbatim, which is why the prompt was showing up as the literal
+        text ``[bold cyan]>[/]`` instead of a colored ``>``.  Convert it
+        into prompt_toolkit's own HTML-ish formatted text instead,
+        using the ``prompt`` style class already registered on
+        ``pt_session`` (see ``__init__``).
+        """
+        plain = re.sub(r"\[/\]|\[/?[a-zA-Z #_:][a-zA-Z0-9 #_:]*\]", "",
+                        self.PROMPT_PREFIX)
+        return _PTHTML(f"<prompt>{html.escape(plain)}</prompt>")
 
     def _prompt_raw(self, prompt_str: str) -> str:
         try:
@@ -964,7 +995,10 @@ class FixCUI:
             self._print_input_rule()
             self.console.print(f"[{COLOR_HINT}]/help for shortcuts[/]")
             try:
-                line = self.pt_session.prompt(self.PROMPT_PREFIX)
+                if self._has_pt:
+                    line = self.pt_session.prompt(self._pt_prompt_prefix())
+                else:
+                    line = self.pt_session.prompt(self.PROMPT_PREFIX)
             except (EOFError, KeyboardInterrupt):
                 self.console.print("\n[dim]bye.[/]")
                 break
