@@ -71,6 +71,8 @@ No emojis checklist (the codepoints used here):
 
 The slash-command catalogue and history handling are inherited from
 the original `TemaQCUI` so users get the same commands in either mode.
+
+fixed ">" speace.
 """
 from __future__ import annotations
 
