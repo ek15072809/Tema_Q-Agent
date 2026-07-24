@@ -93,21 +93,29 @@ TOOL_USE_RULE = (
     "  read(filePath)         -- read a workspace file (or 'sample/<name>' for a bundled template)\n"
     "  write(filePath,content)-- create or overwrite a file (confirms before overwrite)\n"
     "  edit(filePath,old,new) -- replace an exact string in a file (confirms before edit)\n"
+    "  multiedit(edits)       -- batch-apply edits across multiple files atomically (PREFER for >1 edit)\n"
     "  patch(filePath,patch)  -- apply a unified diff patch\n"
-    "  bash(command)          -- run a shell command (tests, git, builds)\n"
+    "  bash(command)          -- run a shell command (tests, builds; NOT git -- use `git`)\n"
+    "  git(operation,args?)   -- native git: status/diff/log/add/commit/branch/checkout/stash/push/pull\n"
     "  glob(pattern)          -- find files by name pattern\n"
-    "  grep(pattern,path)     -- search file contents\n"
+    "  grep(pattern,path)     -- search file contents (regex)\n"
+    "  symbol(name?,file?)    -- AST-aware symbol search (functions/classes/methods) -- better than grep for definitions\n"
     "  list(path)             -- list directory entries (use path='sample' for bundled templates)\n"
     "  todowrite(todos)       -- replace the todo list (for multi-step tasks)\n"
     "  question(text)         -- ask the user a clarifying question\n"
+    "  memory(action,key?,value?,tag?,query?) -- persistent cross-session memory (set/get/list/search/delete)\n"
+    "  snippet(action,name?,content?) -- reusable snippet library (list/get/save/delete)\n"
     "  websearch(query)       -- search the web\n"
     "  webfetch(url)          -- fetch a web page\n"
     "  webgrep(pattern,url)   -- search within a fetched page\n"
     "  task(description)      -- launch a subagent for open-ended exploration\n"
     "When to use which: websearch for 'search X' / 'look up X'; webfetch for "
     "'read URL'; webgrep for 'find X on this page'; write for 'save as X'; "
-    "glob or list for 'list files'; grep for 'find in files'; read before "
-    "edit; todowrite for tasks > 2 steps; task for complex multi-step "
+    "glob or list for 'list files'; grep for 'find text in files'; symbol "
+    "for 'where is function X defined'; multiedit for >1 edit (atomic, "
+    "fewer round-trips); git for any git operation; memory for facts to "
+    "remember across sessions; snippet for reusable boilerplate; "
+    "todowrite for tasks > 2 steps; task for complex multi-step "
     "exploration; question when you need user input."
 )
 
@@ -322,9 +330,10 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             mode=MODE_PRIMARY,
             description="Default full-access agent for development work.",
             system_prompt=BUILD_AGENT_PROMPT,
-            tools=["read", "write", "edit", "patch", "bash", "glob", "grep",
-                   "list", "todowrite", "question", "webfetch", "webgrep",
-                   "websearch", "task"],
+            tools=["read", "write", "edit", "multiedit", "patch", "bash",
+                   "git", "glob", "grep", "symbol", "list", "todowrite",
+                   "question", "memory", "snippet",
+                   "webfetch", "webgrep", "websearch", "task"],
             permission={},
             color="cyan",
             max_steps=DEFAULT_MAX_STEPS,
@@ -334,11 +343,12 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             mode=MODE_PRIMARY,
             description="Read-only planning agent.  No edits, asks before bash.",
             system_prompt=PLAN_AGENT_PROMPT,
-            tools=["read", "bash", "glob", "grep", "list",
-                   "webfetch", "webgrep", "websearch", "task"],
+            tools=["read", "bash", "git", "glob", "grep", "symbol", "list",
+                   "memory", "webfetch", "webgrep", "websearch", "task"],
             permission={
                 "edit": "deny",
                 "bash": "ask",
+                "git": "ask",
             },
             color="yellow",
             max_steps=DEFAULT_MAX_STEPS,
@@ -348,8 +358,9 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             mode=MODE_SUBAGENT,
             description="Subagent for complex multi-step tasks.",
             system_prompt=GENERAL_SUBAGENT_PROMPT,
-            tools=["read", "write", "edit", "patch", "bash", "glob", "grep",
-                   "list", "webfetch", "webgrep", "websearch"],
+            tools=["read", "write", "edit", "multiedit", "patch", "bash",
+                   "git", "glob", "grep", "symbol", "list",
+                   "webfetch", "webgrep", "websearch"],
             permission={"bash": "ask"},
             color="magenta",
             max_steps=18,
@@ -359,7 +370,7 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             mode=MODE_SUBAGENT,
             description="Read-only exploration subagent.",
             system_prompt=EXPLORE_SUBAGENT_PROMPT,
-            tools=["read", "glob", "grep", "list",
+            tools=["read", "glob", "grep", "symbol", "list",
                    "webfetch", "webgrep", "websearch"],
             permission={"edit": "deny", "bash": "deny"},
             color="green",

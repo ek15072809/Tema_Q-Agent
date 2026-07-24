@@ -248,9 +248,20 @@ class WebAgentRuntime(AgentRuntime):
 
         v9.0.0: file-overwrite confirmations (key="overwrite") ALWAYS
         prompt, even when allow-all is on.
+
+        v10.0.1: once the user has explicitly chosen [3] allow ALL,
+        overwrite prompts are also auto-approved -- matching the
+        behaviour of every other permission key.  --auto mode
+        (auto_mode=True without allow_all) STILL prompts for
+        overwrite, preserving the v9.0.0 safety net for the --auto
+        flag.
         """
-        # v9.0.0: overwrite confirmations bypass allow_all.
-        if key != "overwrite" and (self.auto_mode or self.permission.allow_all):
+        # v10.0.1: allow_all (set by [3]) bypasses overwrite too.
+        if self.permission.allow_all:
+            return "once"
+        # v9.0.0: overwrite confirmations bypass auto_mode (but not
+        # allow_all, which is handled above).
+        if key != "overwrite" and self.auto_mode:
             return "once"
 
         # Pause the spinner so the browser stops animating while the

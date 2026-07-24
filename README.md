@@ -6,14 +6,16 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-9.0.0-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-10.0.1-informational.svg)](temaq_agent/__init__.py)
 
-Tema_Q-Agent is a Claude-Code-style, terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
+Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, MCP client support, hooks, checkpoints/undo, persistent memory, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
 [Features](#features) •
 [Installation](#installation) •
 [Quick Start](#quick-start) •
 [Usage](#usage) •
+[Configuration](#configuration) •
+[Slash Commands](#slash-commands) •
 [Architecture](#architecture) •
 [Security](#security-mode) •
 [Citation](#citation) •
@@ -23,15 +25,30 @@ Tema_Q-Agent is a Claude-Code-style, terminal-based coding agent that talks to a
 
 ---
 
+<div align="center">
+  <img src="docs/screenshot.gif" alt="Tema_Q-Agent running in the terminal" >
+</div>
+
 ## Overview
 
-Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-compatible HTTP endpoint, so your code, prompts, and shell output never leave your machine. It exposes a tool-calling agent loop (read/write/edit files, run shell commands, search the web, spawn sub-agents, and more) behind a minimalist terminal UI, with a three-state permission system (`allow` / `ask` / `deny`) standing between the model and your filesystem.
+Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-compatible HTTP endpoint, so your code, prompts, and shell output never leave your machine. It exposes a tool-calling agent loop (read/write/edit files, run shell commands, search the web, manage git, look up symbols, save memory/snippets, spawn sub-agents, and more) behind a minimalist terminal UI, with a three-state permission system (`allow` / `ask` / `deny`) standing between the model and your filesystem. Defaults can be set once in a `~/.temaq/config.yaml` file instead of being repeated as CLI flags every time.
 
 ## Features
 
-- **Local-first** — talks to any `llama.cpp` server (or compatible endpoint) over a minimal OpenAI-style client; no external API keys required.
+- **Local-first** — talks to any `llama.cpp` server (or compatible endpoint) over a minimal OpenAI-style client; no external API keys required. The client backend (`llama_cpp`, `ollama`, `openai_compat`, `vllm`) is configurable.
 - **Two primary agents** — `build` (default, makes changes) and `plan` (read-only planning/analysis).
-- **Rich tool set** — `read`, `write`, `edit`, `patch`, `bash`, `glob`, `grep`, `list`, `todo`, `question`, `webfetch`, `webgrep`, `websearch`, and `task` (sub-agent dispatch).
+- **Rich tool set** — `read`, `write`, `edit`, `multiedit`, `patch`, `bash`, `glob`, `grep`, `symbol`, `list`, `todo`, `question`, `webfetch`, `webgrep`, `websearch`, `git`, `memory`, `snippet`, and `task` (sub-agent dispatch), plus any tools exposed by connected MCP servers.
+  - `multiedit` applies several edits across one or more files atomically, in a single tool call.
+  - `symbol` performs AST-aware symbol search (functions/classes/methods) for Python, with a regex-based fallback for JS/TS/Go/Rust/Java.
+  - `git` wraps common git operations (status, diff, add, commit, log, branch, etc.) with sandboxed, structured JSON output; destructive operations still require permission approval.
+  - `memory` is a persistent, cross-session key/value fact store backed by a human-readable `~/.temaq/memory.md` file.
+  - `snippet` is a file-backed library of reusable prompt/code snippets under `~/.temaq/snippets/`.
+- **MCP client** — connect to external [Model Context Protocol](https://modelcontextprotocol.io/) servers (stdio or SSE/HTTP transport) configured in `config.yaml`; their tools become available to the agent alongside the built-in ones.
+- **Hooks** — run arbitrary shell commands at `pre_tool` / `post_tool` / `pre_llm` / `post_llm` lifecycle points, with event details (tool name, args, file path, session id, etc.) passed in as environment variables. A non-zero exit from a `pre_tool` or `pre_llm` hook blocks the call.
+- **Checkpoints & `/undo`** — before any tool call that could modify workspace files, affected files are snapshotted to `~/.temaq/checkpoints/`; `/undo` restores the most recent checkpoint (including deleting files that were newly created).
+- **Auto-compaction & session stats** — older turns are summarized once estimated context usage crosses a configurable budget, and a running count of LLM calls, tool calls, and estimated input/output tokens is available via `/cost` (and an optional footer in the terminal UI).
+- **Repo map** — a compact, on-demand file + top-level-symbol tree of the workspace that the agent can consult to navigate a codebase without grepping everything first.
+- **`temaq init`** — writes a fully commented starter `~/.temaq/config.yaml`, so configuration doesn't require hand-editing YAML from scratch.
 - **Permission engine** — every tool call is checked against a three-state (`allow`/`ask`/`deny`) policy with glob-pattern support, so destructive actions require explicit approval.
 - **Sandboxed shell** — the `bash` tool is filtered against a deny-list of destructive patterns (`rm -rf /`, fork bombs, `curl | sh`, disk-device writes, firewall flushes, etc.) before execution.
 - **Session persistence** — conversations are saved under `~/.temaq/sessions` and can be resumed with `--session`.
@@ -39,6 +56,7 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 - **Optional `--security` mode** — registers a `security_search` tool backed by a user-editable, Markdown-based RAG knowledge base (`security.md`) that the agent consults before generating or reviewing code, so it can recognize and refuse malware-like or phishing-like patterns.
 - **Optional `--browser` mode** — a private (incognito), Playwright-driven Chromium tool (`navigate`, `snapshot`, `click`, `type`, `close`) that shares no cookies, credentials, or history with your main browser profile.
 - **Optional `--server` mode** — launches a stdlib-only HTTP server that reproduces the terminal UI in a browser, so any device on the LAN can connect and operate the agent (see [Usage](#usage) for `--host`/`--port`).
+- **Compatibility flags** — `--nomemory` disables the `memory` tool, `--no-mcp` / `--no-checkpoints` / `--no-hooks` disable the corresponding subsystem, and `--v9.0.0` reproduces the pre-config-file, pre-MCP/hooks/checkpoints tool set and behavior exactly, for cases where one of these subsystems needs to be ruled out.
 - **Bundled sample templates** — the `read`/`edit`/`list` tools can browse and copy from a set of read-only starter HTML templates under `sample/` without ever mutating the originals.
 - **Project rules** — drop an `AGENTS.md` into your workspace (or `~/.temaq/AGENTS.md` globally) to give the agent persistent project-specific instructions.
 
@@ -52,11 +70,14 @@ Tema_Q-Agent/
 ├── temaq_agent/
 │   ├── cli.py               # argparse, workspace bootstrap, runtime wiring
 │   ├── config.py             # constants & env-driven configuration
-│   ├── runtime.py            # agent tool-call loop
+│   ├── user_config.py        # ~/.temaq/config.yaml loader + `temaq init` writer
+│   ├── runtime.py            # agent tool-call loop, auto-compaction, session stats
 │   ├── agents.py             # built-in agent presets (build / plan)
 │   ├── agents_security.py    # security-mode prompt augmentation
+│   ├── agents_browser.py     # browser-mode prompt augmentation
 │   ├── llm.py                 # minimal OpenAI-compatible llama.cpp client
 │   ├── http_util.py           # shared HTTP helpers for the llama.cpp client
+│   ├── tokenizer.py           # dependency-free token estimator (tiktoken fallback)
 │   ├── permissions.py         # three-state permission engine
 │   ├── sandbox.py             # destructive shell-command filter
 │   ├── security_rag.py        # security.md indexer / retriever
@@ -64,9 +85,21 @@ Tema_Q-Agent/
 │   ├── subagent.py            # sub-agent (task tool) dispatch
 │   ├── rules.py               # AGENTS.md project-rule loader
 │   ├── thinking.py            # strips model-emitted reasoning from visible output
+│   ├── mcp_client.py          # MCP client (stdio / sse / http transports)
+│   ├── hooks.py               # pre/post tool & LLM shell-command hooks
+│   ├── checkpoint.py          # file snapshotting for /undo
+│   ├── repo_map.py            # compact file + symbol tree for context
 │   ├── cui.py / cui_fix.py    # terminal UI implementations
+│   ├── cui_security.py        # red theme applied in --security mode
 │   ├── sample/                 # bundled read-only HTML templates (used by read/edit/list tools)
-│   ├── tools/                  # individual tool implementations (incl. browser.py, security_search.py)
+│   ├── tools/                  # individual tool implementations
+│   │   ├── multiedit.py          # atomic batch edits across files
+│   │   ├── symbol.py             # AST-aware symbol search
+│   │   ├── git.py                # sandboxed git operations
+│   │   ├── memory.py             # persistent cross-session memory
+│   │   ├── snippet.py            # reusable snippet library
+│   │   ├── browser.py            # Playwright browser tool (--browser)
+│   │   └── security_search.py    # security RAG search (--security)
 │   └── web/                    # HTTP server + browser-based CUI for --server mode
 ├── scripts/                # smoke / visual-check scripts
 └── tests/                  # unit tests + mock llama.cpp server
@@ -98,6 +131,26 @@ When launched from agent.py, the installation of playwright and chromium, and th
 
 > Running `agent.py` directly will attempt to install Playwright and Chromium automatically the first time it starts.
 
+### Installing as a command (`temaq` / `temaq-agent`)
+
+Instead of invoking `python agent.py` directly, you can install the package in editable mode to get the `temaq` and `temaq-agent` console commands on your `PATH`:
+
+```bash
+pip install -e .
+# optional extras, e.g. browser tool + YAML config + tiktoken:
+pip install -e ".[all]"
+```
+
+Once installed, run the agent from any directory with:
+
+```bash
+temaq
+# or
+temaq-agent
+```
+
+Both commands accept the same flags as `python agent.py` / `python temaq_agent.py` (see [Usage](#usage) below). Note that `agent.py`'s automatic Playwright/Chromium bootstrap only runs when launching via `python agent.py` directly; when using the installed `temaq`/`temaq-agent` command, install Playwright manually first if you plan to use `--browser`.
+
 ## Quick Start
 
 1. Start your local `llama.cpp` server:
@@ -106,13 +159,19 @@ When launched from agent.py, the installation of playwright and chromium, and th
    ./llama-server -m /path/to/your-model.gguf --host 127.0.0.1 --port 8080
    ```
 
-2. Launch the agent from your project directory:
+2. (Optional) Write a starter config file:
+
+   ```bash
+   python agent.py init
+   ```
+
+3. Launch the agent from your project directory:
 
    ```bash
    python agent.py
    ```
 
-3. Or run a single non-interactive prompt:
+4. Or run a single non-interactive prompt:
 
    ```bash
    python agent.py --prompt "Summarize the structure of this repository"
@@ -126,7 +185,9 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
                      [--max-steps MAX_STEPS] [--timeout TIMEOUT]
                      [--workspace WORKSPACE] [--classic] [--security]
                      [--browser] [--server] [--host HOST] [--port PORT]
-                     [--version]
+                     [--nomemory] [--v9.0.0] [--no-mcp] [--no-checkpoints]
+                     [--no-hooks] [--config CONFIG] [--version]
+                     {init} ...
 ```
 
 | Flag | Description |
@@ -146,9 +207,57 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--server` | Launch a web server instead of the terminal CUI, so any device on the LAN can operate the agent from a browser |
 | `--host HOST` | Bind address for `--server` mode (default: `0.0.0.0`) |
 | `--port PORT` | TCP port for `--server` mode (default: `8765`) |
+| `--nomemory` | Disable the persistent `memory` tool |
+| `--v9.0.0` | Disable MCP, hooks, checkpoints, the config file, and the added tools (`multiedit`, `git`, `symbol`, `memory`, `snippet`), reproducing the earlier fixed tool set |
+| `--no-mcp` | Don't start any configured MCP servers |
+| `--no-checkpoints` | Disable the checkpoint/undo system |
+| `--no-hooks` | Disable the hooks system |
+| `--config PATH` | Path to a config file (default: `~/.temaq/config.yaml`) |
 | `--version` | Print the version and exit |
+| `init` | Write a starter `config.yaml` to `~/.temaq/` and exit (`--force` to overwrite) |
 
-Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, and `TEMAQ_MAX_STEPS`.
+Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, `TEMAQ_MAX_STEPS`, `TEMAQ_AUTOMODE`, and per-tool network budgets (`TEMAQ_MAX_WEBFETCH_PER_TURN`, `TEMAQ_MAX_WEBSEARCH_PER_TURN`, `TEMAQ_MAX_WEBGREP_PER_TURN`).
+
+## Configuration
+
+Running `python agent.py init` writes a commented starter file to `~/.temaq/config.yaml` (or pass `--config PATH` to use a different location). Priority order, later wins: built-in defaults → config file → environment variables → CLI flags. The config file can set, among other things:
+
+- `llm:` — server URL, model name, timeout, temperature, max tokens, and backend type (`llama_cpp`, `ollama`, `openai_compat`, `vllm`)
+- `agent`, `workspace`, `max_steps`, `auto`, `security`, `browser`, `server`, `host`, `port`
+- `web_search:` — provider (`duckduckgo` by default, or `brave`/`tavily`/`serper` with an API key) and result count
+- `mcp_servers:` — a list of MCP server entries (`name`, `transport`, `command`/`args`/`env` for stdio, or `url` for sse/http)
+- `hooks:` — `pre_tool` / `post_tool` / `pre_llm` / `post_llm` shell commands
+- `context_budget`, `context_keep_recent`, `show_token_footer` — auto-compaction and token-footer behavior
+- `enable_checkpoints`, `max_checkpoints` — checkpoint/undo behavior
+
+Unknown keys are kept but ignored, so the schema is forward-compatible.
+
+## Slash Commands
+
+| Command | Description |
+|---|---|
+| `/new`, `/clear` | Clear the conversation and start a new session |
+| `/sessions` | List saved sessions |
+| `/resume` | Resume a session by id |
+| `/compact` | Summarize older messages to free context |
+| `/agent` | Switch active agent (`build` \| `plan`) |
+| `/tools` | List tools available to the current agent |
+| `/rules` | Show loaded project rules |
+| `/save` | Force-save the current session |
+| `/export` | Export the current session to markdown |
+| `/history` | Show this session's conversation history |
+| `/models` | Show configured model + server status |
+| `/workspace` | Show / open the workspace directory |
+| `/auto` | Toggle auto-approve-all mode on/off |
+| `/about` | Print version & config |
+| `/cost` | Show this session's token / call stats |
+| `/undo` | Undo the most recent file-modifying tool call |
+| `/diff` | Show uncommitted changes (`git diff`) in the workspace |
+| `/mcp` | List connected MCP servers and their tools |
+| `/memory` | List entries in the persistent memory store |
+| `/snippet` | List saved snippets |
+| `/checkpoint` | Show recent checkpoint history |
+| `/repomap` | Print a compact repo map (file + symbol tree) |
 
 ## Security Mode
 
@@ -183,7 +292,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: A Single-Purpose, Local-First AI Coding Agent Powered by llama.cpp},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {9.0.0}
+  version = {10.0.1}
 }
 ```
 

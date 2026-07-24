@@ -127,14 +127,18 @@ def find_overwrite_targets(command: str, workdir) -> List[str]:
     return unique
 
 
-def default_tools(security: bool = False, browser: bool = False) -> Dict[str, Tool]:
+def default_tools(security: bool = False, browser: bool = False,
+                  v10_extras: bool = True) -> Dict[str, Tool]:
     """Build the tool registry.
 
     The two optional flags are only ever ``True`` when the agent is
-    started with ``--security`` or ``--browser`` respectively.  When
-    both are ``False`` (the default), the returned dict is identical
-    to the v3.1.0 registry -- the existing default-tools path is
-    byte-for-byte unchanged.
+    started with ``--security`` or ``--browser`` respectively.
+
+    v10.0.0: when ``v10_extras`` is True (the default), the registry
+    also includes the new v10 tools: ``multiedit``, ``git``, ``symbol``,
+    ``memory``, ``snippet``.  Set ``v10_extras=False`` to reproduce the
+    pre-v10 registry exactly (used only by tests that pin the old
+    toolset).
     """
     from .read      import ReadTool
     from .write     import WriteTool
@@ -157,6 +161,35 @@ def default_tools(security: bool = False, browser: bool = False) -> Dict[str, To
         TodoWriteTool(), QuestionTool(),
         WebFetchTool(), WebGrepTool(), WebSearchTool(), TaskTool(),
     ]
+    if v10_extras:
+        # v10.0.0: additive tools.  Imported lazily so non-v10 startup
+        # paths still work even if a v10 module fails to import (e.g.
+        # missing optional dependency).
+        try:
+            from .multiedit import MultiEditTool
+            instances.append(MultiEditTool())
+        except Exception:
+            pass
+        try:
+            from .git import GitTool
+            instances.append(GitTool())
+        except Exception:
+            pass
+        try:
+            from .symbol import SymbolTool
+            instances.append(SymbolTool())
+        except Exception:
+            pass
+        try:
+            from .memory import MemoryTool
+            instances.append(MemoryTool())
+        except Exception:
+            pass
+        try:
+            from .snippet import SnippetTool
+            instances.append(SnippetTool())
+        except Exception:
+            pass
     # Lazy additions -- only imported when the corresponding flag is
     # set, so non-security / non-browser startup pays no import cost.
     if security:

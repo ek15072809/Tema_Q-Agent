@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "temaq-agent"
+version = "10.0.1"
+description = "Single-purpose AI coding agent powered by llama.cpp -- local-first, terminal-based, MCP-aware."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "ek15072809" }]
+keywords = ["llm", "agent", "coding-agent", "llama-cpp", "mcp", "local-llm"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Code Generators",
+    "Topic :: Text Editors :: Integrated Development Environments (IDE)",
+]
+dependencies = [
+    "rich>=13.0.0",
+    "prompt_toolkit>=3.0.0",
+]
+
+[project.optional-dependencies]
+browser = ["playwright>=1.40.0"]
+yaml    = ["pyyaml>=6.0"]
+tokens  = ["tiktoken>=0.5.0"]
+all     = [
+    "playwright>=1.40.0",
+    "pyyaml>=6.0",
+    "tiktoken>=0.5.0",
+]
+dev = [
+    "pytest>=7.0",
+    "playwright>=1.40.0",
+    "pyyaml>=6.0",
+    "tiktoken>=0.5.0",
+]
+
+[project.scripts]
+temaq        = "temaq_agent.cli:main"
+temaq-agent  = "temaq_agent.cli:main"
+
+[project.urls]
+Homepage      = "https://github.com/ek15072809/Tema_Q-Agent"
+Repository    = "https://github.com/ek15072809/Tema_Q-Agent"
+Issues        = "https://github.com/ek15072809/Tema_Q-Agent/issues"
+
+[tool.setuptools.packages.find]
+include = ["temaq_agent*"]
+
+[tool.setuptools.package-data]
+temaq_agent = ["sample/*.html", "*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

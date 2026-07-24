@@ -24,6 +24,10 @@ TEMAQ_HOME        = Path(os.environ.get("TEMAQ_HOME", Path.home() / ".temaq"))
 SESSIONS_DIR      = TEMAQ_HOME / "sessions"
 HISTORY_FILE      = TEMAQ_HOME / "history"
 GLOBAL_RULES_FILE = TEMAQ_HOME / "AGENTS.md"
+CONFIG_FILE       = TEMAQ_HOME / "config.yaml"
+MEMORY_FILE       = TEMAQ_HOME / "memory.md"
+SNIPPETS_DIR      = TEMAQ_HOME / "snippets"
+CHECKPOINTS_DIR   = TEMAQ_HOME / "checkpoints"
 
 DEFAULT_WORKSPACE = Path(os.environ.get("TEMAQ_WORKSPACE", "./workspace"))
 
@@ -55,3 +59,14 @@ DENY  = "deny"
 
 MODE_PRIMARY  = "primary"
 MODE_SUBAGENT = "subagent"
+
+# v10.0.0: session-stats counters -- populated by the runtime, displayed
+# by /cost.  A simple module-level dict so the CUI can read it without
+# holding a runtime reference.
+SESSION_STATS = {
+    "llm_calls": 0,
+    "tool_calls": 0,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "started_at": None,
+}

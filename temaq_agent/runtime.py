@@ -30,13 +30,14 @@ from rich.markdown import Markdown
 from rich.markup import escape
 
 from .agents import AgentConfig
-from .config import ALLOW, ASK, DENY, TOOL_CALL_BUDGETS
+from .config import ALLOW, ASK, DENY, TOOL_CALL_BUDGETS, SESSION_STATS
 from .llm import LlamaCppClient
 from .permissions import PermissionEngine
 from .session import Session
 from .thinking import strip_thinking, has_thinking_tags, StreamGate
 from .tools import Tool, ToolContext
 from .tools.todo import TODO_STORE
+from .tokenizer import estimate_tokens, estimate_messages_tokens
 
 
 ACTIVE_RUNTIME: List[Optional["AgentRuntime"]] = [None]
@@ -128,6 +129,12 @@ class AgentRuntime:
         auto_mode: bool = False,
         max_steps: Optional[int] = None,
         prompt_fn: Optional[Callable[[str], str]] = None,
+        mcp_registry: Optional[Any] = None,
+        hooks: Optional[Any] = None,
+        checkpoint_mgr: Optional[Any] = None,
+        context_budget: int = 0,
+        context_keep_recent: int = 8,
+        show_token_footer: bool = True,
     ):
         self.agent = agent
         self.client = client
@@ -139,6 +146,15 @@ class AgentRuntime:
         self.max_steps = max_steps or agent.max_steps
         self._prompt_fn = prompt_fn
         self._tool_call_counts: Dict[str, int] = {}
+        # v10.0.0: new subsystem handles
+        self.mcp_registry = mcp_registry
+        self.hooks = hooks
+        self.checkpoint_mgr = checkpoint_mgr
+        self.context_budget = context_budget
+        self.context_keep_recent = max(2, context_keep_recent)
+        self.show_token_footer = show_token_footer
+        # Files modified during this session (for repo-map priority).
+        self._touched_files: List[str] = []
 
         sys_parts = [agent.system_prompt]
         sys_parts.append(
@@ -150,6 +166,15 @@ class AgentRuntime:
             sys_parts.append(
                 "\n--- PROJECT RULES (AGENTS.md) ---\n" + rules_text.strip()
             )
+        # v10.0.0: append MCP tool list (compact, ~1 line each).
+        if mcp_registry is not None and mcp_registry.has_tools():
+            mcp_lines = []
+            for full_name, spec in mcp_registry.list_tools().items():
+                desc = (spec.get("description") or "")[:80]
+                mcp_lines.append(f"  {full_name} -- {desc}")
+            sys_parts.append(
+                "\n--- MCP TOOLS (external) ---\n" + "\n".join(mcp_lines)
+            )
         self.full_system = "\n".join(sys_parts)
 
     # ----- permission prompt ---------------------------------------------
@@ -159,7 +184,16 @@ class AgentRuntime:
         # auto-mode or allow-all is on.  Only the "overwrite" key gets
         # this special treatment; all other permission keys still
         # short-circuit as before.
-        if key != "overwrite" and (self.auto_mode or self.permission.allow_all):
+        #
+        # v10.0.1: once the user has explicitly chosen [3] allow ALL
+        # (which sets permission.allow_all = True), overwrite prompts
+        # are also auto-approved -- matching the behaviour of every
+        # other permission key.  --auto mode (auto_mode=True without
+        # allow_all) STILL prompts for overwrite, preserving the v9.0.0
+        # safety net for the `--auto` flag.
+        if self.permission.allow_all:
+            return "once"
+        if key != "overwrite" and self.auto_mode:
             return "once"
         from rich.console import Console as _C
         from rich.panel import Panel
@@ -219,6 +253,10 @@ class AgentRuntime:
         self, name: str, args: Dict[str, Any], msg_id: str,
         console: Console,
     ) -> Dict[str, Any]:
+        # v10.0.0: MCP tools (namespaced `mcp__server__tool`).
+        if name.startswith("mcp__") and self.mcp_registry is not None:
+            return self.mcp_registry.call(name, args)
+
         tool = self.registry.get(name)
         if not tool:
             return {"error": f"unknown tool: {name}"}
@@ -243,6 +281,19 @@ class AgentRuntime:
                     )
                 }
 
+        # v10.0.0: pre-tool hook (can block).
+        if self.hooks is not None:
+            if not self.hooks.pre_tool(name, args):
+                return {"error": f"blocked by pre_tool hook: {name}"}
+
+        # v10.0.0: checkpoint files that might be modified.
+        files_to_snapshot = self._files_touched_by_tool(name, args)
+        if self.checkpoint_mgr is not None and files_to_snapshot:
+            try:
+                self.checkpoint_mgr.snapshot(name, files_to_snapshot)
+            except Exception:
+                pass
+
         ctx = ToolContext()
         ctx.workdir = self.workspace
         ctx.session_id = self.session.id
@@ -252,12 +303,127 @@ class AgentRuntime:
         ctx.console = console
         ctx.ask_user = self.ask_user
         try:
-            return tool.execute(args, ctx)
+            result = tool.execute(args, ctx)
+            # v10.0.0: track created files for /undo.
+            if (self.checkpoint_mgr is not None and "error" not in result
+                    and name in ("write", "multiedit", "patch")):
+                created = [f for f in self._files_touched_by_tool(name, args)
+                           if not (self.workspace / f).exists() is False
+                           and not (self.workspace / f).exists()]
+                # Above is messy; simpler: any path in args that didn't
+                # exist before, exists now, and was a target of write.
+                if name == "write":
+                    fp = args.get("filePath", "")
+                    if fp and (self.workspace / fp).exists():
+                        # Was it newly created?  Check checkpoint manifest.
+                        try:
+                            history = self.checkpoint_mgr.history()
+                            if history and fp not in history[-1].get("files", []):
+                                self.checkpoint_mgr.track_created([fp])
+                        except Exception:
+                            pass
+                elif name == "multiedit":
+                    created_files = []
+                    for e in (args.get("edits") or []):
+                        fp = e.get("filePath", "")
+                        if fp and (self.workspace / fp).exists():
+                            try:
+                                history = self.checkpoint_mgr.history()
+                                if history and fp not in history[-1].get("files", []):
+                                    created_files.append(fp)
+                            except Exception:
+                                pass
+                    if created_files:
+                        self.checkpoint_mgr.track_created(created_files)
+            # Track touched files for repo-map priority.
+            for f in files_to_snapshot:
+                if f not in self._touched_files:
+                    self._touched_files.append(f)
+            # v10.0.0: post-tool hook (informational).
+            if self.hooks is not None:
+                self.hooks.post_tool(name, args, result)
+            # v10.0.0: stats.
+            SESSION_STATS["tool_calls"] = SESSION_STATS.get("tool_calls", 0) + 1
+            return result
         except Exception as exc:
             tb = traceback.format_exc()
             return {"error": f"tool {name} raised: {exc}", "traceback": tb}
 
+    @staticmethod
+    def _files_touched_by_tool(name: str, args: Dict[str, Any]) -> List[str]:
+        """Best-effort: return workspace-relative paths a tool might modify."""
+        if name in ("write", "edit", "patch"):
+            fp = args.get("filePath", "")
+            return [fp] if fp else []
+        if name == "multiedit":
+            return [e.get("filePath", "") for e in (args.get("edits") or [])
+                    if e.get("filePath")]
+        return []
+
     # ----- main loop -----------------------------------------------------
+
+    def _maybe_compact(
+        self, messages: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """v10.0.0: budget-aware auto-compaction.
+
+        If the estimated token count of `messages` exceeds
+        `self.context_budget`, summarise everything EXCEPT the most
+        recent `self.context_keep_recent` messages into a single
+        compact user/assistant pair.
+
+        This is more aggressive than `_summarize_old_turns` (which
+        only summarises completed prior turns).  Auto-compaction fires
+        when the running turn itself has accumulated too many tool
+        results -- e.g. the agent has called read/bash 15 times and the
+        context is approaching the model's window limit.
+
+        Idempotent: if already under budget, returns `messages`
+        unchanged.
+        """
+        if not messages:
+            return messages
+        total = estimate_messages_tokens(messages)
+        if total <= self.context_budget:
+            return messages
+        keep = self.context_keep_recent
+        if len(messages) <= keep:
+            return messages  # nothing we can drop
+        old = messages[:-keep]
+        recent = messages[-keep:]
+        # Build a compact summary of `old`.
+        summary_lines: List[str] = []
+        for m in old:
+            role = m.get("role", "?")
+            content = m.get("content", "")
+            if isinstance(content, list):
+                content = " ".join(
+                    str(p.get("text", "")) for p in content
+                    if isinstance(p, dict)
+                )
+            text = str(content)
+            if len(text) > 200:
+                text = text[:197] + "..."
+            # Compress tool messages to a one-liner.
+            if role == "tool":
+                summary_lines.append(f"  [tool:{m.get('name','?')}] {text}")
+            elif role == "assistant" and m.get("tool_calls"):
+                tcs = ", ".join(
+                    tc.get("function", {}).get("name", "?")
+                    for tc in m["tool_calls"]
+                )
+                summary_lines.append(f"  [asst+tools:{tcs}] {text}"[:120])
+            else:
+                summary_lines.append(f"  [{role}] {text}"[:120])
+        summary = (
+            "[auto-compaction: %d older messages summarised to save context]\n"
+            % len(old)
+        ) + "\n".join(summary_lines)
+        return [
+            {"role": "user", "content": summary},
+            {"role": "assistant", "content": "(see summary above)"},
+        ] + recent
+
 
     def _summarize_old_turns(
         self, messages: List[Dict[str, Any]],
@@ -384,6 +550,14 @@ class AgentRuntime:
         # v5.8.0: reset the per-turn network-tool call budget (see
         # config.TOOL_CALL_BUDGETS / dispatch_tool).
         self._tool_call_counts: Dict[str, int] = {}
+        # v10.0.0: initialise session stats on first call.
+        if SESSION_STATS.get("started_at") is None:
+            import time as _t
+            SESSION_STATS["started_at"] = _t.time()
+        # v10.0.0: pre-LLM hook (can block).
+        if self.hooks is not None:
+            if not self.hooks.pre_llm(user_text):
+                return "[blocked by pre_llm hook]"
 
         steps = 0
         final_text = ""
@@ -392,16 +566,30 @@ class AgentRuntime:
             # v9.0.0: summarise prior turns to reduce context.  The
             # current turn (last one) is always left untouched.
             history = self._summarize_old_turns(self.session.messages)
+            # v10.0.0: budget-aware auto-compaction.  If estimated
+            # token count exceeds the configured budget, summarise more
+            # aggressively (keep only context_keep_recent messages).
+            if self.context_budget > 0:
+                history = self._maybe_compact(history)
             messages = (
                 [{"role": "system", "content": self.full_system}]
                 + history
             )
             tools_schema = self.agent.to_json_schema_tools(self.registry)
+            # v10.0.0: append MCP tool schemas so the LLM can call them.
+            if self.mcp_registry is not None and self.mcp_registry.has_tools():
+                tools_schema = (tools_schema or []) + \
+                    self.mcp_registry.tool_schemas_for_agent()
 
             self._render_step_indicator(
                 console, steps, self.max_steps,
                 len(self.session.messages),
             )
+            # v10.0.0: stats -- count LLM calls and estimate input tokens.
+            SESSION_STATS["llm_calls"] = SESSION_STATS.get("llm_calls", 0) + 1
+            SESSION_STATS["tokens_in"] = SESSION_STATS.get("tokens_in", 0) + \
+                estimate_tokens(self.full_system) + \
+                estimate_messages_tokens(history)
             self._on_llm_start(console)
             try:
                 # v5.7.0: stream the LLM response so the final answer is
@@ -503,6 +691,13 @@ class AgentRuntime:
                 # Ensure the streamed text ends with a newline so the
                 # next panel/marker starts on a fresh line.
                 console.print()
+
+            # v10.0.0: stats -- count output tokens.
+            SESSION_STATS["tokens_out"] = SESSION_STATS.get("tokens_out", 0) + \
+                estimate_tokens(content)
+            # v10.0.0: post-LLM hook (informational).
+            if self.hooks is not None:
+                self.hooks.post_llm(user_text)
 
             if not tool_calls:
                 final_text = content

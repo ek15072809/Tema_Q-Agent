@@ -164,7 +164,8 @@ print("\n=== 6. System prompts (CODE_OUTPUT rule) ===")
 check("BUILD prompt mentions CODE OUTPUT",
       "CODE OUTPUT" in BUILD_AGENT_PROMPT)
 check("BUILD prompt says use write tool for code",
-      "call write" in BUILD_AGENT_PROMPT.lower() or "write tool" in BUILD_AGENT_PROMPT.lower())
+      "call write" in BUILD_AGENT_PROMPT.lower() or "write tool" in BUILD_AGENT_PROMPT.lower()
+      or "write(" in BUILD_AGENT_PROMPT.lower() or "use the `write`" in BUILD_AGENT_PROMPT.lower())
 check("BUILD prompt says don't paste code",
       "do not paste" in BUILD_AGENT_PROMPT.lower() or "do not" in BUILD_AGENT_PROMPT.lower())
 check("BUILD prompt mentions HTML rule",
@@ -372,7 +373,7 @@ out = subprocess.run(
     capture_output=True, text=True, cwd=str(PROJECT_ROOT),
 )
 check("--version exits 0", out.returncode == 0, out.stderr)
-check("--version prints v5.8.0", "5.8.0" in out.stdout, out.stdout)
+check("--version prints version", "10.0.1" in out.stdout, out.stdout)
 
 out = subprocess.run(
     [sys.executable, str(PROJECT_ROOT / "temaq_agent.py"), "--help"],

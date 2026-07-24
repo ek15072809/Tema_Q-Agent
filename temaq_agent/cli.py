@@ -28,6 +28,7 @@ from .rules import load_rules
 from .runtime import AgentRuntime, ACTIVE_RUNTIME
 from .session import Session
 from .tools import default_tools
+from .user_config import load_config, write_initial_config
 
 
 def parse_args(argv: List[str]) -> argparse.Namespace:
@@ -108,8 +109,55 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         "--port", type=int, default=8765,
         help="v6.0.0: TCP port for --server mode (default: 8765).",
     )
+    # --- v10.0.0: compatibility / privacy flags --------------------------
+    p.add_argument(
+        "--nomemory", action="store_true",
+        help=(
+            "v10.0.0: disable the persistent memory tool.  The `memory` "
+            "tool is not registered, so the agent cannot read or write "
+            "the ~/.temaq/memory.md file.  Existing memory is left "
+            "untouched; only the tool is disabled."
+        ),
+    )
+    p.add_argument(
+        "--v9.0.0", action="store_true",
+        help=(
+            "v10.0.0: replicate the v9.0.0 behaviour exactly.  Disables "
+            "all v10 add-ons: new tools (multiedit, git, symbol, "
+            "memory, snippet), MCP, hooks, checkpoints, auto-compaction, "
+            "token footer, session stats.  Use this if a v10 feature "
+            "causes a regression."
+        ),
+    )
+    p.add_argument(
+        "--no-mcp", action="store_true",
+        help="v10.0.0: don't start any MCP servers, even if configured.",
+    )
+    p.add_argument(
+        "--no-checkpoints", action="store_true",
+        help="v10.0.0: disable the checkpoint/undo system.",
+    )
+    p.add_argument(
+        "--no-hooks", action="store_true",
+        help="v10.0.0: disable the hooks system.",
+    )
+    p.add_argument(
+        "--config", default=None,
+        help="path to a config file (default: ~/.temaq/config.yaml).",
+    )
     p.add_argument("--version", action="version",
                    version=f"{APP_NAME} {__version__}")
+
+    # --- v10.0.0: `init` subcommand for first-time setup ----------------
+    sub = p.add_subparsers(dest="command")
+    init_p = sub.add_parser(
+        "init",
+        help="write a starter config.yaml to ~/.temaq/ and exit.",
+    )
+    init_p.add_argument(
+        "--force", action="store_true",
+        help="overwrite an existing config.yaml.",
+    )
     return p.parse_args(argv)
 
 
@@ -132,27 +180,30 @@ def resolve_workspace(args: argparse.Namespace) -> Path:
 def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
     """Construct the runtime.
 
-    The minimalist `FixAgentRuntime` is used by default; passing
-    `--classic` selects the plain `AgentRuntime` instead.
-    `FixAgentRuntime` overrides only the rendering hooks; the
-    tool-call loop is inherited unchanged.
-
-    v4.0.0: when ``--security`` is set, the base agent is augmented
-    with a security preamble and the ``security_search`` tool, and the
-    registry is built with the ``security``/``browser`` flags so the
-    corresponding tool instances are included.  When neither flag is
-    set, this function is byte-for-byte identical to the v3.1.0
-    implementation.
-
-    v6.0.0: when ``--server`` is set, the returned runtime is a plain
-    ``AgentRuntime`` (NOT a FixAgentRuntime) -- the web CUI uses its
-    own ``WebAgentRuntime`` subclass, which wraps a plain runtime so
-    the web rendering hooks are the *only* overrides in play.
+    v10.0.0: now reads user_config (~/.temaq/config.yaml) for defaults
+    and instantiates the new subsystems (MCP, hooks, checkpoints) when
+    enabled.  --v9.0.0 short-circuits all v10 features so the runtime
+    behaves identically to v9.0.0.
     """
     ensure_dirs()
+    v9_compat = bool(getattr(args, "v9_0_0", False))  # argparse: --v9.0.0 -> v9_0_0
+    cfg = None if v9_compat else load_config(
+        Path(args.config) if getattr(args, "config", None) else None
+    )
+
     agents = builtin_agents()
-    agent = agents[args.agent]
-    client = LlamaCppClient(args.url, args.model, timeout=args.timeout)
+    # v10: --v9.0.0 uses pre-v10 agent presets (no new tools).
+    if v9_compat:
+        agents = _v9_agents()
+    agent_name = args.agent if not cfg else (cfg.agent or args.agent)
+    agent = agents[agent_name]
+    url = args.url if (v9_compat or args.url != DEFAULT_LLAMA_URL) else \
+          (cfg.llm.url if cfg else args.url)
+    model = args.model if (v9_compat or args.model != DEFAULT_MODEL) else \
+            (cfg.llm.model if cfg else args.model)
+    timeout = args.timeout if (v9_compat or args.timeout != DEFAULT_LLM_TIMEOUT) else \
+              (cfg.llm.timeout if cfg else args.timeout)
+    client = LlamaCppClient(url, model, timeout=timeout)
     workspace = resolve_workspace(args)
     rules = load_rules(workspace)
     if args.session:
@@ -168,19 +219,10 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
     sess.save()
 
     # --- v4.0.0 security augmentation ----------------------------------
-    # Only runs when --security is on.  The original agent object is
-    # not mutated -- augment_agent_for_security returns a new
-    # AgentConfig so subsequent non-security runs see the pristine
-    # builtin agents.
-    #
-    # v4.1.0: browser augmentation is applied FIRST (when --browser is
-    # on), then security augmentation is applied on top.  This ensures
-    # the security preamble appears before the browser preamble in the
-    # final prompt, giving security guidance priority.  Without the
-    # browser preamble, the LLM does not know how to use the browser
-    # tool even though it is registered in the tool registry.
-    security_on = bool(getattr(args, "security", False))
-    browser_on = bool(getattr(args, "browser", False))
+    security_on = bool(getattr(args, "security", False)) or \
+                  (bool(cfg.security) if cfg else False)
+    browser_on = bool(getattr(args, "browser", False)) or \
+                 (bool(cfg.browser) if cfg else False)
     if browser_on:
         from .agents_browser import augment_agent_for_browser
         agent = augment_agent_for_browser(agent)
@@ -190,35 +232,105 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
             agent, include_browser=browser_on,
         )
 
+    # --- v10.0.0 subsystem instantiation -------------------------------
+    mcp_registry = None
+    hooks = None
+    checkpoint_mgr = None
+    context_budget = 0
+    context_keep_recent = 8
+    show_token_footer = True
+
+    if not v9_compat and cfg is not None:
+        # MCP
+        if cfg.mcp_servers and not getattr(args, "no_mcp", False):
+            from .mcp_client import MCPRegistry
+            mcp_registry = MCPRegistry(cfg.mcp_servers)
+            try:
+                mcp_registry.start()
+            except Exception as exc:
+                console.print(f"[yellow]MCP start warning: {exc}[/]")
+                mcp_registry = None
+        # Hooks
+        if cfg.hooks and (cfg.hooks.pre_tool or cfg.hooks.post_tool
+                          or cfg.hooks.pre_llm or cfg.hooks.post_llm) \
+                and not getattr(args, "no_hooks", False):
+            from .hooks import HooksRunner
+            hooks = HooksRunner(cfg.hooks, str(workspace), sess.id)
+        # Checkpoints
+        if cfg.enable_checkpoints and not getattr(args, "no_checkpoints", False):
+            from .checkpoint import CheckpointManager
+            checkpoint_mgr = CheckpointManager(
+                sess.id, workspace, max_checkpoints=cfg.max_checkpoints,
+            )
+        context_budget = cfg.context_budget
+        context_keep_recent = cfg.context_keep_recent
+        show_token_footer = cfg.show_token_footer
+
+    # --- registry construction -----------------------------------------
+    # v10.0.0: --nomemory strips the memory tool; --v9.0.0 strips all
+    # v10 add-ons.
+    registry = default_tools(
+        security=security_on, browser=browser_on,
+        v10_extras=not v9_compat,
+    )
+    if getattr(args, "nomemory", False) and not v9_compat:
+        registry.pop("memory", None)
+
     # v6.0.0: --server mode uses a plain AgentRuntime; the web CUI
-    # builds its own WebAgentRuntime subclass around it.  We still
-    # honour --classic for the terminal path (it has no effect on
-    # --server).
-    server_on = bool(getattr(args, "server", False))
+    # builds its own WebAgentRuntime subclass around it.
+    server_on = bool(getattr(args, "server", False)) or \
+                (bool(cfg.server) if cfg else False)
     if server_on:
         runtime_cls = AgentRuntime
     else:
         runtime_cls = AgentRuntime
         if not getattr(args, "classic", False):
-            # Imported lazily so the classic-only path doesn't pay for the
-            # extra module import.
             from .cui_fix import FixAgentRuntime
             runtime_cls = FixAgentRuntime
 
+    auto_mode = args.auto or os.environ.get("TEMAQ_AUTOMODE") == "1" or \
+                (bool(cfg.auto) if cfg else False)
+    max_steps = args.max_steps or (cfg.max_steps if cfg else None)
+
     runtime = runtime_cls(
         agent=agent, client=client, session=sess,
-        registry=default_tools(security=security_on, browser=browser_on),
+        registry=registry,
         workspace=workspace,
         rules_text=rules,
-        auto_mode=args.auto or os.environ.get("TEMAQ_AUTOMODE") == "1",
-        max_steps=args.max_steps,
+        auto_mode=auto_mode,
+        max_steps=max_steps,
+        mcp_registry=mcp_registry,
+        hooks=hooks,
+        checkpoint_mgr=checkpoint_mgr,
+        context_budget=context_budget,
+        context_keep_recent=context_keep_recent,
+        show_token_footer=show_token_footer,
     )
     ACTIVE_RUNTIME[0] = runtime
     return runtime
 
 
+def _v9_agents() -> dict:
+    """Return the v9.0.0 agent presets (no v10 tools)."""
+    from .agents import builtin_agents as _ba
+    agents = _ba()
+    # Strip v10-added tools from each agent's tool list.
+    v10_tools = {"multiedit", "git", "symbol", "memory", "snippet"}
+    for name, ag in agents.items():
+        ag.tools = [t for t in ag.tools if t not in v10_tools]
+    return agents
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse_args(argv or sys.argv[1:])
+
+    # --- v10.0.0: `init` subcommand -----------------------------------
+    if getattr(args, "command", None) == "init":
+        path = write_initial_config(force=getattr(args, "force", False))
+        print(f"Wrote starter config to: {path}")
+        print("Edit it to customise your llama.cpp URL, model, etc.")
+        return 0
+
     console = Console()
     runtime = build_runtime(args, console)
     os.chdir(runtime.workspace)
@@ -235,27 +347,25 @@ def main(argv: Optional[List[str]] = None) -> int:
             console.print("[dim]  the agent will still start; you can fix the server and retry.[/]")
 
     # ----- v6.0.0: --server short-circuit ----------------------------
-    # When --server is set, hand off to the web CUI and return.  This
-    # path does not touch the terminal CUI at all; everything below
-    # this block is the original (terminal) main().
-    if getattr(args, "server", False):
+    # v10: server_on is computed in build_runtime; recompute here in
+    # case build_runtime was bypassed (it isn't, but defensive).
+    server_on = bool(getattr(args, "server", False))
+    if not server_on:
+        # Check the loaded config too.
+        from .user_config import load_config as _lc
+        try:
+            _cfg = _lc()
+            server_on = bool(_cfg.server)
+        except Exception:
+            pass
+    if server_on:
         from .web.server import run_server
         from .web.broadcast import BroadcastBus
         from .web.web_cui import WebCUI, WebAgentRuntime, _CapturingConsole
 
-        # Re-load the project rules so we can hand them to the WebCUI
-        # (the WebCUI mirrors FixCUI which keeps a separate rules_text
-        # attribute for /rules).
         server_rules_text = load_rules(runtime.workspace)
-
-        # Pick an initial column width that fits a typical PC browser.
-        # The first browser to connect will report its actual width
-        # via /resize, which will resize the capturing console.
         holder = _CapturingConsole(width=100)
         bus = BroadcastBus()
-        # Replace the plain AgentRuntime with a WebAgentRuntime that
-        # shares the same agent / client / session / registry but
-        # overrides the rendering hooks to capture output for the bus.
         web_runtime = WebAgentRuntime(
             agent=runtime.agent,
             client=runtime.client,
@@ -268,6 +378,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             bus=bus,
             console_holder=holder,
         )
+        # Propagate v10 subsystems to the web runtime.
+        web_runtime.mcp_registry = getattr(runtime, "mcp_registry", None)
+        web_runtime.hooks = getattr(runtime, "hooks", None)
+        web_runtime.checkpoint_mgr = getattr(runtime, "checkpoint_mgr", None)
+        web_runtime.context_budget = getattr(runtime, "context_budget", 0)
+        web_runtime.context_keep_recent = getattr(runtime, "context_keep_recent", 8)
+        web_runtime.show_token_footer = getattr(runtime, "show_token_footer", True)
+        web_runtime._touched_files = getattr(runtime, "_touched_files", [])
         ACTIVE_RUNTIME[0] = web_runtime
 
         agents = builtin_agents()
@@ -285,9 +403,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
 
     if args.prompt:
-        # v4.0.0: in --security mode with --prompt, print a one-line
-        # notice so the user knows the security preamble and the
-        # security_search tool are active for this non-interactive run.
         if getattr(args, "security", False):
             console.print(
                 "[bold bright_red]SECURITY MODE ON[/] "
@@ -306,18 +421,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             runtime.auto_mode, console,
         )
     else:
-        # v4.0.0: apply the red CUI theme BEFORE constructing FixCUI.
-        # The theme patch mutates cui_fix's module-level COLOR_*
-        # constants, which every FixCUI rendering method reads at call
-        # time.  When --security is NOT set, this branch is skipped
-        # and FixCUI uses the default cyan palette exactly as before.
         if getattr(args, "security", False):
             from .cui_security import (
                 apply_security_theme, apply_security_banner_color,
             )
             apply_security_theme()
             apply_security_banner_color(console)
-        # Lazy import: only pull in the FixCUI when it's actually used.
         from .cui_fix import FixCUI
         cui = FixCUI(
             runtime, agents, load_rules(runtime.workspace),

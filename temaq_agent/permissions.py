@@ -10,10 +10,16 @@ from .config import ALLOW, ASK, DENY
 DEFAULT_PERMISSIONS: Dict[str, Any] = {
     "read":               ALLOW,
     "edit":               ALLOW,
+    "multiedit":          ALLOW,
     "glob":               ALLOW,
     "grep":               ALLOW,
+    "symbol":             ALLOW,
     "list":               ALLOW,
     "bash":               ASK,
+    "git":                ASK,
+    "git_destructive":    ASK,
+    "memory":             ALLOW,
+    "snippet":            ALLOW,
     "task":               ALLOW,
     "todo":               ALLOW,
     "question":           ALLOW,
@@ -21,6 +27,7 @@ DEFAULT_PERMISSIONS: Dict[str, Any] = {
     "websearch":          ASK,
     "external_directory": ASK,
     "doom_loop":          ASK,
+    "overwrite":          ASK,
 }
 
 

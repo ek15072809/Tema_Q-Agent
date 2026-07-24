@@ -142,6 +142,15 @@ SLASH_COMMANDS: Dict[str, str] = {
     "/workspace":"show / open the workspace directory",
     "/auto":     "toggle auto-approve-all mode on/off",
     "/about":    "print version & config",
+    # v10.0.0: new additive slash commands.
+    "/cost":     "show this session's token / call stats",
+    "/undo":     "undo the most recent file-modifying tool call",
+    "/diff":     "show uncommitted changes (git diff) in the workspace",
+    "/mcp":      "list connected MCP servers and their tools",
+    "/memory":   "list entries in the persistent memory store",
+    "/snippet":  "list saved snippets",
+    "/checkpoint":"show recent checkpoint history",
+    "/repomap":  "print a compact repo map (file + symbol tree)",
 }
 
 
@@ -1088,6 +1097,23 @@ class FixCUI:
             self._toggle_auto()
         elif cmd == "/about":
             self._about()
+        # v10.0.0: new additive slash commands.
+        elif cmd == "/cost":
+            self._show_cost()
+        elif cmd == "/undo":
+            self._undo()
+        elif cmd == "/diff":
+            self._show_diff()
+        elif cmd == "/mcp":
+            self._show_mcp()
+        elif cmd == "/memory":
+            self._show_memory()
+        elif cmd == "/snippet":
+            self._show_snippets()
+        elif cmd == "/checkpoint":
+            self._show_checkpoints()
+        elif cmd == "/repomap":
+            self._show_repomap()
         else:
             self.console.print(f"[red]Unknown command:[/] {cmd}  [dim](try /help)[/]")
         return False
@@ -1304,6 +1330,145 @@ class FixCUI:
             f"cui mode   : default (minimalist TUI; --classic for the original)",
             title="about", border_style="cyan",
         ))
+
+    # ----- v10.0.0: new additive slash command implementations ----------
+
+    def _show_cost(self) -> None:
+        """Display this session's LLM / tool / token stats."""
+        from .config import SESSION_STATS
+        import time as _t
+        stats = SESSION_STATS
+        elapsed = 0
+        if stats.get("started_at"):
+            elapsed = int(_t.time() - stats["started_at"])
+        mins, secs = divmod(elapsed, 60)
+        self.console.print(Panel(
+            f"LLM calls      : {stats.get('llm_calls', 0)}\n"
+            f"Tool calls     : {stats.get('tool_calls', 0)}\n"
+            f"Tokens (in)    : ~{stats.get('tokens_in', 0):,}\n"
+            f"Tokens (out)   : ~{stats.get('tokens_out', 0):,}\n"
+            f"Elapsed        : {mins}m {secs}s",
+            title="session stats", border_style="cyan",
+        ))
+
+    def _undo(self) -> None:
+        """Undo the most recent file-modifying tool call via checkpoints."""
+        mgr = getattr(self.runtime, "checkpoint_mgr", None)
+        if mgr is None:
+            self.console.print("[yellow]checkpoints disabled "
+                               "(enable in config.yaml or remove --no-checkpoints)[/]")
+            return
+        result = mgr.undo()
+        if "error" in result:
+            self.console.print(f"[yellow]{result['error']}[/]")
+            return
+        restored = result.get("restored", [])
+        deleted = result.get("deleted", [])
+        tool = result.get("tool", "?")
+        self.console.print(
+            f"[green]Undone[/] tool={tool}  "
+            f"restored={len(restored)} deleted={len(deleted)}"
+        )
+        for r in restored[:10]:
+            self.console.print(f"  [dim]restored: {r}[/]")
+        for d in deleted[:10]:
+            self.console.print(f"  [dim]deleted:  {d}[/]")
+
+    def _show_diff(self) -> None:
+        """Run `git diff` in the workspace and print the result."""
+        import subprocess
+        try:
+            proc = subprocess.run(
+                ["git", "diff", "--stat"], cwd=str(self.runtime.workspace),
+                capture_output=True, text=True, timeout=10,
+            )
+            if proc.returncode != 0:
+                self.console.print(f"[yellow]git diff failed: "
+                                   f"{proc.stderr.strip()[:200]}[/]")
+                return
+            if not proc.stdout.strip():
+                self.console.print("[dim]no uncommitted changes.[/]")
+                return
+            self.console.print(proc.stdout)
+        except FileNotFoundError:
+            self.console.print("[yellow]git not installed.[/]")
+        except Exception as exc:
+            self.console.print(f"[red]diff failed: {exc}[/]")
+
+    def _show_mcp(self) -> None:
+        """List connected MCP servers and their tools."""
+        mgr = getattr(self.runtime, "mcp_registry", None)
+        if mgr is None or not mgr.has_tools():
+            self.console.print("[dim]no MCP servers connected.[/]")
+            return
+        tools = mgr.list_tools()
+        t = Table(border_style="dim", title="MCP servers")
+        t.add_column("tool name", style="cyan")
+        t.add_column("server")
+        t.add_column("description")
+        for full_name, spec in tools.items():
+            t.add_row(full_name, spec.get("server", "?"),
+                      (spec.get("description") or "")[:60])
+        self.console.print(t)
+
+    def _show_memory(self) -> None:
+        """List entries in the persistent memory store."""
+        from .tools.memory import _read_all
+        entries = _read_all()
+        if not entries:
+            self.console.print("[dim]no memory entries.  "
+                               "(use the `memory` tool to set some)[/]")
+            return
+        t = Table(border_style="dim", title="memory")
+        t.add_column("key", style="cyan")
+        t.add_column("tag")
+        t.add_column("preview")
+        for e in entries:
+            t.add_row(e["key"], e.get("tag", ""),
+                      (e.get("value", "")[:80]))
+
+    def _show_snippets(self) -> None:
+        """List saved snippets."""
+        from .tools.snippet import SNIPPETS_DIR
+        if not SNIPPETS_DIR.exists():
+            self.console.print("[dim]no snippets saved.[/]")
+            return
+        files = sorted(p.name for p in SNIPPETS_DIR.iterdir() if p.is_file())
+        if not files:
+            self.console.print("[dim]no snippets saved.[/]")
+            return
+        for n in files:
+            self.console.print(f"  [cyan]{n}[/]")
+
+    def _show_checkpoints(self) -> None:
+        """Show recent checkpoint history."""
+        mgr = getattr(self.runtime, "checkpoint_mgr", None)
+        if mgr is None:
+            self.console.print("[yellow]checkpoints disabled.[/]")
+            return
+        history = mgr.history()
+        if not history:
+            self.console.print("[dim]no checkpoints yet.[/]")
+            return
+        t = Table(border_style="dim", title="checkpoints (newest last)")
+        t.add_column("seq", justify="right")
+        t.add_column("tool")
+        t.add_column("files", justify="right")
+        t.add_column("created", justify="right")
+        for h in history[-15:]:
+            t.add_row(str(h.get("seq", -1)), h.get("tool", "?"),
+                      str(len(h.get("files", []))),
+                      str(len(h.get("created", []))))
+        self.console.print(t)
+
+    def _show_repomap(self) -> None:
+        """Print a compact repo map of the workspace."""
+        from .repo_map import build_repo_map
+        touched = getattr(self.runtime, "_touched_files", [])
+        text = build_repo_map(self.runtime.workspace,
+                              max_tokens=2000,
+                              prioritised=touched)
+        self.console.print(Panel(text, title="repo map", border_style="cyan"))
 
 
 __all__ = [
