@@ -73,7 +73,7 @@ class _StdioClient:
         self._call("initialize", {
             "protocolVersion": "2024-11-05",
             "capabilities": {},
-            "clientInfo": {"name": "temaq-agent", "version": "10.0.1"},
+            "clientInfo": {"name": "temaq-agent", "version": "11.1.1"},
         })
         # Send initialized notification (no response expected).
         self._notify("notifications/initialized", {})
@@ -164,7 +164,7 @@ class _SSEClient:
         self._call("initialize", {
             "protocolVersion": "2024-11-05",
             "capabilities": {},
-            "clientInfo": {"name": "temaq-agent", "version": "10.0.1"},
+            "clientInfo": {"name": "temaq-agent", "version": "11.1.1"},
         })
         self._notify("notifications/initialized", {})
         self._initialized = True

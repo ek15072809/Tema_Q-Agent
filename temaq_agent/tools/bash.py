@@ -28,7 +28,10 @@ class BashTool(Tool):
     def execute(self, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
         cmd = args["command"]
         timeout = int(args.get("timeout", 60))
-        ok, why = sandbox.check_command(cmd)
+        # v10.1.0: pass the workspace so check_command can also block
+        # the nested workspace/workspace/ folder pattern (the LLM
+        # often prepends the workspace folder name to bash paths).
+        ok, why = sandbox.check_command(cmd, ctx.workdir)
         if not ok:
             return {"error": why, "stdout": "", "stderr": "", "exitCode": -1}
         state = ctx.permission.check("bash", cmd)
@@ -49,9 +52,20 @@ class BashTool(Tool):
                 return {"error": f"overwrite rejected by user: {target}",
                         "stdout": "", "stderr": "", "exitCode": -1}
         try:
+            # v10.1.0: explicitly decode stdout/stderr as UTF-8 with
+            # errors="replace".  Previously the default (locale-
+            # dependent) encoding was used, which on a Japanese
+            # Windows install is cp932 -- and cp932 cannot decode
+            # the UTF-8 bytes that most modern tools emit.  The
+            # internal ``_readerthread`` then crashed with
+            # ``UnicodeDecodeError: 'cp932' codec can't decode byte
+            # 0x86 in position 160``.  Forcing UTF-8 with replace-on-
+            # error means any stray non-UTF-8 byte becomes ``?``
+            # instead of crashing the whole tool call.
             proc = subprocess.run(
                 cmd, shell=True, cwd=str(ctx.workdir),
                 capture_output=True, text=True,
+                encoding="utf-8", errors="replace",
                 timeout=timeout,
             )
             out = proc.stdout or ""

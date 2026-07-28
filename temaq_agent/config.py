@@ -47,10 +47,18 @@ DEFAULT_TEMPERATURE = 0.4
 # to extract content from fetched pages.  webfetch and websearch are
 # unchanged (4 and 6 respectively) -- those are network-heavy and the
 # original caps prevent excessive retries.
+# v10.1.0: read tool now also has a per-turn budget (8 calls).  This
+# addresses the reported pattern where the LLM repeatedly read overlapping
+# ranges of the same file (start=250-320, then 275-295, then 260-310,
+# then a full read, then 280-310...) without making progress.  Combined
+# with the duplicate-range block in AgentRuntime.dispatch_tool, this
+# forces the LLM to consolidate its reading into a small number of
+# well-chosen calls per turn.
 TOOL_CALL_BUDGETS = {
     "webfetch":  int(os.environ.get("TEMAQ_MAX_WEBFETCH_PER_TURN",  "4")),
     "websearch": int(os.environ.get("TEMAQ_MAX_WEBSEARCH_PER_TURN", "6")),
     "webgrep":   int(os.environ.get("TEMAQ_MAX_WEBGREP_PER_TURN",   "6")),
+    "read":      int(os.environ.get("TEMAQ_MAX_READ_PER_TURN",      "8")),
 }
 
 ALLOW = "allow"

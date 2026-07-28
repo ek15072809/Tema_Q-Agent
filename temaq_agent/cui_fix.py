@@ -1046,8 +1046,37 @@ class FixCUI:
 
     def _handle_user_input(self, text: str) -> None:
         import traceback
+        from .runtime import PermissionRedirect
         try:
             self.runtime.step(text, self.console)
+        except PermissionRedirect as e:
+            # v11.0.0: the user typed a non-1-4 input at a permission
+            # prompt.  The typed text is treated as a NEW user prompt.
+            #
+            # CRITICAL: do NOT add a "system" message to the session
+            # here.  The Jinja chat template used by llama.cpp requires
+            # system messages to appear ONLY at the beginning of the
+            # conversation.  Adding a system message mid-conversation
+            # (after user/assistant/tool messages) causes:
+            #
+            #   HTTP 400: "System message must be at the beginning."
+            #
+            # The synthetic tool results added by step()'s
+            # PermissionRedirect handler (see runtime.py) ensure the
+            # conversation stays consistent -- every assistant
+            # tool_call is followed by its tool result, so the next
+            # message can safely be a new user message.
+            self.console.print(
+                f"\n[dim]↳ permission input redirected to new prompt: "
+                f"{e.new_prompt[:80]}{'...' if len(e.new_prompt) > 80 else ''}[/]"
+            )
+            # Start a new turn with the redirected prompt.  This calls
+            # _run_turn -> _handle_user_input recursively.  If the user
+            # types another non-1-4 input at a permission prompt inside
+            # this new turn, the same redirect will happen again --
+            # there is no infinite loop because each redirect consumes
+            # one user input and produces exactly one new turn.
+            self._run_turn(e.new_prompt)
         except KeyboardInterrupt:
             self.console.print("\n[yellow]interrupted.[/]")
         except Exception as exc:

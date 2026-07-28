@@ -373,7 +373,7 @@ out = subprocess.run(
     capture_output=True, text=True, cwd=str(PROJECT_ROOT),
 )
 check("--version exits 0", out.returncode == 0, out.stderr)
-check("--version prints version", "10.0.1" in out.stdout, out.stdout)
+check("--version prints version", "11.1.1" in out.stdout, out.stdout)
 
 out = subprocess.run(
     [sys.executable, str(PROJECT_ROOT / "temaq_agent.py"), "--help"],

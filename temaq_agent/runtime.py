@@ -43,6 +43,39 @@ from .tokenizer import estimate_tokens, estimate_messages_tokens
 ACTIVE_RUNTIME: List[Optional["AgentRuntime"]] = [None]
 
 
+# v10.2.0: PermissionRedirect exception.
+#
+# When the user is shown a permission prompt ([1] allow once, [2] always,
+# [3] allow ALL, [4] reject) and types something that is NOT one of the
+# digits 1-4, the typed text is treated as a NEW user prompt rather than
+# an invalid permission choice.  This exception carries the new prompt
+# text up through the tool-call loop to the CUI, which aborts the current
+# turn and starts a fresh one with the user's typed text.
+#
+# The exception is designed to propagate cleanly through:
+#   - tool.execute()  -- which has its own try/except that must NOT
+#     swallow this exception
+#   - dispatch_tool() -- which has a broad except Exception that must
+#     NOT swallow this exception
+#   - step()          -- which runs the tool-call loop
+#   - _handle_user_input() in the CUI -- which catches it and starts
+#     a new turn
+class PermissionRedirect(Exception):
+    """Signal that a permission prompt received a non-1-4 input that
+    should be treated as a new user prompt.
+
+    Attributes:
+        new_prompt: the exact text the user typed (stripped of leading
+            /trailing whitespace, but NOT lowercased -- the user's
+            original casing is preserved so the new turn processes it
+            verbatim).
+    """
+
+    def __init__(self, new_prompt: str) -> None:
+        super().__init__(new_prompt)
+        self.new_prompt = new_prompt
+
+
 # A fenced code block: ```lang\n...\n```
 # We use this to detect when an assistant message contains a code block
 # that should be suppressed from the CUI rendering.
@@ -146,6 +179,13 @@ class AgentRuntime:
         self.max_steps = max_steps or agent.max_steps
         self._prompt_fn = prompt_fn
         self._tool_call_counts: Dict[str, int] = {}
+        # v10.1.0: per-turn record of read() calls so we can detect
+        # overlapping-range duplicates and short-circuit them before
+        # the tool even runs.  Reset at the start of every step()
+        # alongside _tool_call_counts.  Each entry is a tuple
+        # (file_path, start_line, end_line) where end_line=0 means
+        # "read to EOF" (i.e. a full-file read).
+        self._read_history: List[tuple] = []
         # v10.0.0: new subsystem handles
         self.mcp_registry = mcp_registry
         self.hooks = hooks
@@ -217,13 +257,20 @@ class AgentRuntime:
             "  [1] allow once   [2] always allow (this rule)   "
             "[3] allow ALL   [4] reject\n  > "
         )
+        # v10.2.0: preserve the raw (un-lowercased) input so that a
+        # non-1-4 redirect carries the user's original text verbatim
+        # into the new turn.  Previously ``.strip().lower()`` was
+        # applied immediately, which would have lowercased a redirected
+        # prompt like "Read the file again" to "read the file again".
+        raw_input = ""
         try:
             if self._prompt_fn is not None:
-                choice = self._prompt_fn(prompt_str).strip().lower()
+                raw_input = self._prompt_fn(prompt_str)
             else:
-                choice = input(prompt_str).strip().lower()
+                raw_input = input(prompt_str)
         except (EOFError, KeyboardInterrupt):
-            choice = "4"
+            raw_input = "4"
+        choice = raw_input.strip().lower()
 
         # Hide the prompt now that a choice has been made: move the
         # cursor back up past the panel and the two-line menu (the
@@ -237,15 +284,52 @@ class AgentRuntime:
         except Exception:
             pass
 
-        if choice in ("1", "once", "a", "allow", "o"):
+        # v10.2.0: only the digits 1-4 are valid permission choices.
+        # Any other input (including word equivalents like "once",
+        # "always", "allow") is treated as a NEW user prompt and
+        # raises PermissionRedirect.  The CUI catches this exception
+        # and starts a fresh turn with the typed text.
+        #
+        # Empty input (just Enter) is treated as "reject" (cancel the
+        # current operation) -- this matches the intuitive behaviour
+        # of pressing Enter at a confirmation prompt.
+        if not choice:
+            return "reject"
+        if choice == "1":
             return "once"
-        if choice in ("2", "always", "al"):
+        if choice == "2":
             self.permission.remember(key, target, ALLOW)
             return "always"
-        if choice in ("3", "all", "allowall", "allow_all"):
+        if choice == "3":
             self.permission.set_allow_all(True)
             return "allow_all"
-        return "reject"
+        if choice == "4":
+            return "reject"
+        # Non-1-4, non-empty input: redirect to a new turn.
+        raise PermissionRedirect(raw_input.strip())
+
+    # ----- per-turn state reset -------------------------------------------
+
+    def _reset_per_turn_state(self) -> None:
+        """v11.1.0: Reset all per-turn (per-user-prompt) counters and
+        histories.
+
+        This MUST be called at the very start of ``step()`` so that
+        every new user prompt starts with a fresh budget for every
+        budgeted tool (read, webfetch, websearch, webgrep) and a
+        fresh read-duplicate-detection history.
+
+        "Per turn" means "per call to ``step()``", which corresponds
+        to exactly one user prompt (including redirected prompts from
+        PermissionRedirect).  A single turn may involve multiple LLM
+        iterations and multiple tool calls -- they all share the same
+        budget.  When the user sends the NEXT prompt, this method is
+        called again and all budgets are refreshed.
+        """
+        # v5.8.0: per-turn network-tool call budget.
+        self._tool_call_counts: Dict[str, int] = {}
+        # v10.1.0: per-turn read() history for duplicate-range detection.
+        self._read_history: List[tuple] = []
 
     # ----- tool dispatch -------------------------------------------------
 
@@ -266,6 +350,8 @@ class AgentRuntime:
         # so a model that keeps re-fetching truncated/unhelpful pages
         # cannot spend the whole turn doing that.  See
         # config.TOOL_CALL_BUDGETS.
+        # v11.1.0: the budget resets with each new user prompt (see
+        # _reset_per_turn_state, called at the top of step()).
         budget = TOOL_CALL_BUDGETS.get(name)
         if budget is not None:
             used = self._tool_call_counts.get(name, 0) + 1
@@ -273,13 +359,64 @@ class AgentRuntime:
             if used > budget:
                 return {
                     "error": (
-                        f"'{name}' call budget for this turn ({budget}) has "
-                        f"been reached. Do not call '{name}' again this "
-                        f"turn -- answer the user now using the information "
-                        f"you already gathered, and say plainly if some "
-                        f"detail could not be confirmed."
+                        f"'{name}' call budget for this user message "
+                        f"({budget}) has been reached. Do not call "
+                        f"'{name}' again in THIS user message -- answer "
+                        f"the user now using the information you already "
+                        f"gathered. The budget will RESET with the next "
+                        f"user message, so if the user asks you to read "
+                        f"or search again in a new message, you can."
                     )
                 }
+
+        # v10.1.0: duplicate-range block for the read tool.  The LLM
+        # sometimes re-reads the same file with slightly different
+        # start/end values, wasting context and tool-call budget.  We
+        # short-circuit any read whose (filePath, start, end) range
+        # is FULLY COVERED by a previous read of the same file in
+        # this turn.  Two special cases:
+        #   * If the previous read was a full-file read (end=0), any
+        #     further read of the same file is blocked (the LLM
+        #     already has the whole file in context).
+        #   * If the NEW read is a full-file read, it is always
+        #     allowed -- the LLM may legitimately want to see the
+        #     whole file after partial reads.  Subsequent partial
+        #     reads of that file will then be blocked by the first
+        #     rule above.
+        # Overlapping-but-not-contained reads (e.g. start=250-320
+        # then start=300-400) are allowed because the new range
+        # covers content the LLM has not yet seen.
+        #
+        # v11.1.1: DISABLED.  Users reported that the LLM legitimately
+        # needs to re-read files it has already read (e.g. after
+        # editing a file, the LLM wants to verify the edit applied
+        # correctly; or when a file was read in a PREVIOUS user
+        # message and the LLM no longer has it in context).  The
+        # per-user-message budget (TOOL_CALL_BUDGETS["read"] = 8)
+        # already prevents excessive read calls, so the duplicate
+        # block was redundant.  The _read_history tracking and
+        # _check_duplicate_read method are kept for potential future
+        # use but are no longer called from dispatch_tool.
+        # if name == "read":
+        #     fp = str(args.get("filePath", "") or "")
+        #     try:
+        #         start = int(args.get("start", 1) or 1)
+        #     except (TypeError, ValueError):
+        #         start = 1
+        #     try:
+        #         end = int(args.get("end", 0) or 0)
+        #     except (TypeError, ValueError):
+        #         end = 0
+        #     if start < 1:
+        #         start = 1
+        #     if end == 0 and args.get("end") in (None, 0, "0", ""):
+        #         end = 0  # explicit full-file read
+        #     elif end < 0:
+        #         end = 0
+        #     dup_msg = self._check_duplicate_read(fp, start, end)
+        #     if dup_msg is not None:
+        #         return {"error": dup_msg}
+        #     self._read_history.append((fp, start, end))
 
         # v10.0.0: pre-tool hook (can block).
         if self.hooks is not None:
@@ -345,6 +482,11 @@ class AgentRuntime:
             # v10.0.0: stats.
             SESSION_STATS["tool_calls"] = SESSION_STATS.get("tool_calls", 0) + 1
             return result
+        except PermissionRedirect:
+            # v10.2.0: must NOT be swallowed by the broad except below.
+            # Re-raise so it propagates up to the CUI, which starts a
+            # new turn with the user's typed text.
+            raise
         except Exception as exc:
             tb = traceback.format_exc()
             return {"error": f"tool {name} raised: {exc}", "traceback": tb}
@@ -359,6 +501,50 @@ class AgentRuntime:
             return [e.get("filePath", "") for e in (args.get("edits") or [])
                     if e.get("filePath")]
         return []
+
+    def _check_duplicate_read(
+        self, fp: str, start: int, end: int,
+    ) -> Optional[str]:
+        """v10.1.0: return an error message if the requested read range
+        is fully covered by a previous read of the same file in this
+        turn, else ``None`` (allow the read).
+
+        See the inline comments in :meth:`dispatch_tool` for the
+        rationale and the two special cases (previous full-file read
+        blocks everything; new full-file read is always allowed).
+        """
+        if not fp:
+            return None
+        for prev_fp, prev_start, prev_end in self._read_history:
+            if prev_fp != fp:
+                continue
+            # Previous full-file read: any new read of this file is
+            # a duplicate.
+            if prev_end == 0:
+                return (
+                    f"file '{fp}' was already read in full earlier "
+                    f"this turn.  Re-reading it is wasteful -- use "
+                    f"the content already in context.  If you need "
+                    f"a specific section, refer to the earlier read "
+                    f"result instead of calling read() again."
+                )
+            # New full-file read: allowed (the LLM may want to see
+            # the whole file after partial reads).
+            if end == 0:
+                continue
+            # Both are partial reads.  Block only if the new range is
+            # fully inside the previous range.
+            if start >= prev_start and end <= prev_end:
+                return (
+                    f"read range [{start},{end}] of '{fp}' is fully "
+                    f"contained in an earlier read [{prev_start},"
+                    f"{prev_end}] of the same file this turn.  The "
+                    f"content is already in context -- do not re-read "
+                    f"overlapping ranges.  If you need a section you "
+                    f"have not yet read, choose a non-overlapping "
+                    f"range."
+                )
+        return None
 
     # ----- main loop -----------------------------------------------------
 
@@ -541,15 +727,18 @@ class AgentRuntime:
 
     def step(self, user_text: str, console: Console) -> str:
         """Run a full turn: append user msg, loop tool calls, return final text."""
+        # v11.1.0: reset ALL per-turn state FIRST, before anything else.
+        # This guarantees that every new user prompt (including
+        # PermissionRedirect prompts) starts with a fresh tool-call
+        # budget and a fresh read-duplicate-detection history.
+        self._reset_per_turn_state()
+
         self.session.add("user", user_text)
         self.session.save()
 
         last_tool_sig: Optional[str] = None
         repeat_count = 0
         wrote_files_this_turn = False
-        # v5.8.0: reset the per-turn network-tool call budget (see
-        # config.TOOL_CALL_BUDGETS / dispatch_tool).
-        self._tool_call_counts: Dict[str, int] = {}
         # v10.0.0: initialise session stats on first call.
         if SESSION_STATS.get("started_at") is None:
             import time as _t
@@ -725,12 +914,16 @@ class AgentRuntime:
                     state = self.permission.check("doom_loop", sig)
                     if state == ASK and not self.auto_mode:
                         if self.ask_user("doom_loop", "repeat tool call") == "reject":
-                            self.session.add("system",
-                                             "doom-loop interrupted by user")
+                            # v11.0.0: use "assistant" role instead of
+                            # "system" -- the Jinja chat template requires
+                            # system messages only at the beginning of
+                            # the conversation.
+                            self.session.add("assistant",
+                                             "[doom-loop interrupted by user]")
                             final_text = content + "\n[interrupted: doom-loop]"
                             break
                     elif state == DENY:
-                        self.session.add("system", "doom-loop denied by policy")
+                        self.session.add("assistant", "[doom-loop denied by policy]")
                         final_text = content + "\n[blocked: doom-loop]"
                         break
             else:
@@ -738,7 +931,7 @@ class AgentRuntime:
             last_tool_sig = sig
 
             # run each tool call
-            for tc in tool_calls:
+            for tc_idx, tc in enumerate(tool_calls):
                 fn = tc.get("function", {})
                 tname = fn.get("name", "")
                 try:
@@ -751,7 +944,43 @@ class AgentRuntime:
                 ).hexdigest()[:12]
 
                 self._render_tool_call(console, tname, targs)
-                result = self.dispatch_tool(tname, targs, tcall_id, console)
+                try:
+                    result = self.dispatch_tool(tname, targs, tcall_id, console)
+                except PermissionRedirect:
+                    # v11.0.0: the user typed a non-1-4 input at the
+                    # permission prompt, redirecting to a new turn.
+                    # The assistant message already has tool_calls, so
+                    # the OpenAI/llama.cpp API requires the NEXT
+                    # messages to be tool results (one per tool_call
+                    # id) -- otherwise the API rejects the request.
+                    #
+                    # Add a synthetic tool result for THIS tool call
+                    # (the one that was interrupted) and for every
+                    # REMAINING tool call in the list (they were never
+                    # dispatched).  This keeps the conversation
+                    # consistent so the next user message is accepted.
+                    synth = json.dumps(
+                        {"error": "tool call interrupted: user entered "
+                                  "a new prompt at the permission prompt"},
+                        ensure_ascii=False,
+                    )
+                    self.session.add("tool", synth,
+                                     tool_call_id=tcall_id, name=tname)
+                    for remaining_tc in tool_calls[tc_idx + 1:]:
+                        r_fn = remaining_tc.get("function", {})
+                        r_name = r_fn.get("name", "?")
+                        r_id = remaining_tc.get("id") or hashlib.sha1(
+                            f"{r_name}-{time.time()}".encode()
+                        ).hexdigest()[:12]
+                        r_synth = json.dumps(
+                            {"error": "skipped: previous tool call was "
+                                      "interrupted by user redirect"},
+                            ensure_ascii=False,
+                        )
+                        self.session.add("tool", r_synth,
+                                         tool_call_id=r_id, name=r_name)
+                    self.session.save()
+                    raise
 
                 # Track if the agent wrote a file this turn
                 if tname in ("write", "edit") and "error" not in result:
@@ -768,7 +997,10 @@ class AgentRuntime:
 
         else:
             final_text = "(max steps reached)"
-            self.session.add("system", final_text)
+            # v11.0.0: use "assistant" role instead of "system" -- the
+            # Jinja chat template requires system messages only at the
+            # beginning of the conversation.
+            self.session.add("assistant", final_text)
 
         self.session.save()
         return final_text

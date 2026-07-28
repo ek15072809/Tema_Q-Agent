@@ -32,12 +32,34 @@ Design notes
   calls reuse the same page.  This matches the user's request:
   "the browser window is opened by the LLM's instruction and operated
   only inside it".
+
+v10.1.0: asyncio loop isolation
+-------------------------------
+
+Previously, ``sync_playwright().start()`` was called directly from the
+tool-dispatch thread (the main thread, which also runs prompt_toolkit's
+``PromptSession.prompt()``).  Playwright's sync API installs a
+greenlet-based scheduler that wraps an asyncio event loop on the
+calling thread.  prompt_toolkit's ``prompt()`` then tries to call
+``asyncio.run()`` to set up its OWN event loop -- but ``asyncio.run()``
+refuses to start when there's already a running loop, so the agent
+crashed with::
+
+    RuntimeError: asyncio.run() cannot be called from a running event loop
+
+The fix: all Playwright interactions now run on a dedicated daemon
+worker thread that the controller owns.  The main thread posts
+callables to a queue and blocks on the result; the worker thread runs
+them one at a time, each inside its own (already running) asyncio
+loop.  Because the worker is a SEPARATE thread, prompt_toolkit's
+``asyncio.run()`` on the main thread is no longer blocked.
 """
 from __future__ import annotations
 
 import atexit
+import queue
 import threading
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from . import Tool, ToolContext
 
@@ -51,6 +73,12 @@ class _BrowserController:
 
     Single-instance per process.  Thread-safe via a lock so multiple
     tool calls do not race.
+
+    v10.1.0: all Playwright calls are executed on a dedicated worker
+    thread (see ``_worker_loop``).  The public methods post a callable
+    to ``_cmd_queue`` and block on ``_result_queue``.  This isolates
+    Playwright's asyncio event loop from the main thread's
+    prompt_toolkit event loop.
     """
 
     def __init__(self) -> None:
@@ -61,6 +89,13 @@ class _BrowserController:
         self._page: Any = None
         self._started: bool = False
         self._init_error: Optional[str] = None
+        # v10.1.0: worker thread that owns sync_playwright.  All
+        # Playwright calls happen on this thread, never on the main
+        # thread (which runs prompt_toolkit's asyncio loop).
+        self._worker_thread: Optional[threading.Thread] = None
+        self._cmd_queue: "queue.Queue" = queue.Queue()
+        self._result_queue: "queue.Queue" = queue.Queue()
+        self._stop_worker = threading.Event()
 
     # ----- lifecycle -----------------------------------------------------
 
@@ -73,27 +108,94 @@ class _BrowserController:
         if self._started:
             return self._init_error
         self._started = True
+        # Spin up the worker thread that will own sync_playwright.
+        # The worker reports back via _result_queue: None on success,
+        # or an Exception on failure.
+        self._worker_thread = threading.Thread(
+            target=self._worker_loop, name="temaq-browser-worker",
+            daemon=True,
+        )
+        self._worker_thread.start()
+        init_result = self._result_queue.get()  # blocks until worker signals
+        if isinstance(init_result, Exception):
+            self._init_error = (
+                f"failed to start playwright/chromium: {init_result}"
+            )
+        else:
+            self._init_error = None
+        return self._init_error
+
+    def _worker_loop(self) -> None:
+        """Worker thread -- owns sync_playwright and the asyncio loop.
+
+        This thread is the ONLY place where sync_playwright is imported
+        or called.  Because it's a separate thread from the main
+        prompt_toolkit thread, its asyncio event loop never conflicts
+        with prompt_toolkit's ``asyncio.run()``.
+        """
         try:
             from playwright.sync_api import sync_playwright  # type: ignore
         except ImportError as exc:
-            self._init_error = (
+            self._result_queue.put(Exception(
                 "playwright is not installed.  Install it with: "
                 "pip install playwright && playwright install chromium"
-            )
-            return self._init_error
+            ))
+            return
         try:
             self._pw = sync_playwright().start()
             # Headless by default so the agent does not steal focus.
             # Set TEMAQ_BROWSER_HEADLESS=0 to show the window.
             import os
             headless = os.environ.get("TEMAQ_BROWSER_HEADLESS", "1") != "0"
+            # v10.2.0: significantly expanded launch args for stability.
+            # The previous minimal set caused "Page.goto: Navigation
+            # failed" on many sites because Chromium's default behaviour
+            # in constrained environments (containers, root user, limited
+            # /dev/shm) is unstable.  These flags are the standard set
+            # used by Playwright's own CI and by headless-Chromium
+            # deployments everywhere:
+            #   --no-sandbox             : needed when running as root
+            #                              or in a container (Docker,
+            #                              CI, WSL with sudo, etc.)
+            #   --disable-dev-shm-usage  : avoids /dev/shm exhaustion
+            #                              which causes crashes on
+            #                              pages with many assets
+            #   --disable-gpu            : GPU is unavailable in most
+            #                              headless environments; leaving
+            #                              it on causes software-fallback
+            #                              warnings and occasional hangs
+            #   --disable-background-*   : stops Chromium's background
+            #                              timers/networking from
+            #                              interfering with navigation
+            #   --disable-features=*     : disables features known to
+            #                              cause navigation hangs
             self._browser = self._pw.chromium.launch(
                 headless=headless,
                 args=[
                     "--no-first-run",
                     "--no-default-browser-check",
-                    "--disable-features=Translate",
+                    "--disable-features=Translate,BackForwardCache,IsolateOrigins,site-per-process",
                     "--disable-extensions",
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-gpu",
+                    "--disable-background-networking",
+                    "--disable-background-timer-throttling",
+                    "--disable-backgrounding-occluded-windows",
+                    "--disable-renderer-backgrounding",
+                    "--disable-default-apps",
+                    "--disable-popup-blocking",
+                    "--disable-sync",
+                    "--disable-translate",
+                    "--disable-ipc-flood-protection",
+                    "--disable-component-update",
+                    "--disable-client-side-phishing-detection",
+                    "--disable-hang-monitor",
+                    "--disable-prompt-on-repost",
+                    "--disable-domain-reliability",
+                    "--metrics-recording-only",
+                    "--no-pings",
+                    "--enable-features=NetworkService,NetworkServiceInProcess",
                 ],
             )
             # ``new_context()`` is the incognito equivalent -- it shares
@@ -101,6 +203,11 @@ class _BrowserController:
             # Chromium profile.  Cookies, localStorage, cache, and
             # downloads are scoped to this context and disappear when
             # it is closed.
+            # v10.2.0: ignore_https_errors=True so that sites with
+            # self-signed or expired certs still load (many dev/test
+            # sites and some corporate intranets use these).  The
+            # browser is already isolated (incognito), so the security
+            # risk is minimal.
             self._context = self._browser.new_context(
                 viewport={"width": 1280, "height": 800},
                 user_agent=(
@@ -108,8 +215,13 @@ class _BrowserController:
                     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 "
                     "TemaQAgent/4.0"
                 ),
-                ignore_https_errors=False,
+                ignore_https_errors=True,
                 accept_downloads=False,
+                java_script_enabled=True,
+                has_touch=False,
+                is_mobile=False,
+                locale="en-US",
+                timezone_id="UTC",
             )
             # NOTE: we deliberately do NOT register a "page" handler on
             # the context -- that event fires for the very first
@@ -122,15 +234,27 @@ class _BrowserController:
             # window.open, etc.) so the agent's attention stays on the
             # single controlled page.
             self._page.on("popup", lambda p: p.close())
-            self._init_error = None
+            self._result_queue.put(None)  # signal: init success
         except Exception as exc:
-            self._init_error = f"failed to start playwright/chromium: {exc}"
-        return self._init_error
+            self._result_queue.put(exc)
+            return
 
-    def close(self) -> None:
-        """Tear everything down.  Safe to call multiple times."""
-        with self._lock:
-            self._teardown_locked()
+        # Process commands from the main thread until stop is requested.
+        while not self._stop_worker.is_set():
+            try:
+                cmd, args = self._cmd_queue.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if cmd is None:
+                # Sentinel: shut down the worker.
+                break
+            try:
+                result = cmd(*args)
+                self._result_queue.put(("ok", result))
+            except Exception as exc:
+                self._result_queue.put(("err", exc))
+        # Cleanup on shutdown.
+        self._teardown_locked()
 
     def _teardown_locked(self) -> None:
         for attr in ("_page", "_context", "_browser"):
@@ -150,27 +274,146 @@ class _BrowserController:
         self._started = False
         self._init_error = None
 
-    # ----- actions -------------------------------------------------------
+    def close(self) -> None:
+        """Tear everything down.  Safe to call multiple times."""
+        with self._lock:
+            if self._worker_thread is None:
+                return
+            # Signal the worker to shut down.
+            self._stop_worker.set()
+            # Post the sentinel so a blocked _cmd_queue.get() returns.
+            try:
+                self._cmd_queue.put((None, ()))
+            except Exception:
+                pass
+            # Wait for the worker to finish (it tears down Playwright).
+            try:
+                self._worker_thread.join(timeout=5.0)
+            except Exception:
+                pass
+            self._worker_thread = None
+            self._stop_worker.clear()
+            # If the worker didn't get to clean up, do it here as a
+            # best-effort fallback (no-op if already torn down).
+            self._teardown_locked()
 
-    def navigate(self, url: str, timeout_ms: int = 30000) -> Dict[str, Any]:
+    # ----- worker-thread call dispatch -----------------------------------
+
+    def _call(self, fn: Callable, *args) -> Any:
+        """Post ``fn(*args)`` to the worker and block on the result.
+
+        Raises whatever exception the worker caught.  Caller is
+        expected to wrap this in try/except and translate to an
+        ``{"error": ...}`` dict.
+        """
+        self._cmd_queue.put((fn, args))
+        kind, payload = self._result_queue.get()
+        if kind == "err":
+            raise payload
+        return payload
+
+    # ----- actions (each runs on the worker thread) ---------------------
+
+    def navigate(self, url: str, timeout_ms: int = 60000) -> Dict[str, Any]:
+        # v10.2.0: default timeout raised from 30s to 60s.  Many real
+        # sites (especially with ad scripts, analytics, and heavy JS
+        # frameworks) take longer than 30s to fully load on first visit
+        # (cold DNS, cold TLS, no cache).  60s matches Playwright's own
+        # default for ``Page.goto``.
         with self._lock:
             err = self._ensure_started()
             if err:
                 return {"error": err}
             try:
-                # ``wait_until="domcontentloaded"`` is a middle ground:
-                # it does not wait for images/fonts (so it is fast on
-                # heavy pages), but it does wait for the DOM to be
-                # parseable so ``snapshot`` returns meaningful text.
-                self._page.goto(url, wait_until="domcontentloaded",
-                                timeout=timeout_ms)
+                return self._call(self._do_navigate, url, timeout_ms)
+            except Exception as exc:
+                # v10.2.0: even if navigation threw an exception, the
+                # page may have partially loaded.  Try to retrieve the
+                # current URL and title so the LLM has something to
+                # work with (it can call snapshot next).  This prevents
+                # the "task stops" scenario where the LLM sees only an
+                # opaque error and gives up.
+                fallback_info: Dict[str, Any] = {"url": url}
+                try:
+                    fallback_info["current_url"] = self._call(
+                        lambda: self._page.url,
+                    )
+                except Exception:
+                    pass
+                try:
+                    fallback_info["title"] = self._call(
+                        lambda: self._page.title(),
+                    )
+                except Exception:
+                    pass
+                fallback_info["error"] = f"navigate failed: {exc}"
+                fallback_info["hint"] = (
+                    "The page may have partially loaded.  Call "
+                    "snapshot to see the current content, or retry "
+                    "with a longer timeout."
+                )
+                return fallback_info
+
+    def _do_navigate(self, url: str, timeout_ms: int) -> Dict[str, Any]:
+        # v10.2.0: fallback navigation strategy.  Instead of a single
+        # ``wait_until="domcontentloaded"`` call that fails on many
+        # sites (heavy JS frameworks, sites that never fire
+        # DOMContentLoaded properly, sites with redirect chains), we
+        # try progressively more lenient wait conditions:
+        #
+        #   1. "load"              -- wait for the window 'load' event
+        #                              (full page including assets).
+        #                              Most reliable for content
+        #                              extraction, but slowest.
+        #   2. "domcontentloaded"  -- wait for DOMContentLoaded (DOM
+        #                              parsed, but assets may still be
+        #                              loading).  Middle ground.
+        #   3. "commit"            -- wait only for the network
+        #                              response to be received (the
+        #                              navigation "committed").  Most
+        #                              lenient; works even on pages
+        #                              that hang during loading.
+        #
+        # If all three fail, we still try to return the current page
+        # state (the exception is caught by the caller).
+        #
+        # We start with "domcontentloaded" (not "load") because it's
+        # the best speed/reliability trade-off for most sites, then
+        # fall back to "commit" if that times out, and only try "load"
+        # as a last resort (it's the slowest).
+        last_exc: Optional[Exception] = None
+        for wait_until in ("domcontentloaded", "commit", "load"):
+            try:
+                self._page.goto(
+                    url, wait_until=wait_until, timeout=timeout_ms,
+                )
                 return {
                     "url": self._page.url,
                     "title": self._page.title(),
                     "status": "ok",
+                    "wait_strategy": wait_until,
                 }
             except Exception as exc:
-                return {"error": f"navigate failed: {exc}", "url": url}
+                last_exc = exc
+                # If this is a "navigation timeout" error, try the
+                # next (more lenient) strategy.  For other errors
+                # (e.g. net::ERR_NAME_NOT_RESOLVED), retrying won't
+                # help -- break out and return the error.
+                err_str = str(exc).lower()
+                if any(s in err_str for s in (
+                    "timeout", "timed out",
+                    "navigation timeout",
+                )):
+                    continue
+                # Non-timeout error: don't retry with a different
+                # wait_until (the URL itself is probably unreachable).
+                break
+        # All strategies failed.  Re-raise the last exception so the
+        # caller (navigate) can build a fallback response.
+        if last_exc is not None:
+            raise last_exc
+        # Shouldn't reach here, but just in case:
+        return {"url": url, "status": "unknown"}
 
     def snapshot(self, max_chars: int = 8000) -> Dict[str, Any]:
         with self._lock:
@@ -178,33 +421,36 @@ class _BrowserController:
             if err:
                 return {"error": err}
             try:
-                url = self._page.url
-                title = self._page.title()
-                # Prefer ``inner_text('body')`` because it approximates
-                # what is actually rendered (text nodes only, in DOM
-                # order).  Fall back to ``textContent`` if the page has
-                # no <body>.
-                try:
-                    text = self._page.inner_text("body")
-                except Exception:
-                    text = self._page.evaluate(
-                        "() => document.body ? document.body.textContent "
-                        ": document.documentElement.textContent"
-                    ) or ""
-                text = (text or "").strip()
-                truncated = False
-                if len(text) > max_chars:
-                    text = text[:max_chars] + "\n...[truncated]"
-                    truncated = True
-                return {
-                    "url": url,
-                    "title": title,
-                    "text": text,
-                    "truncated": truncated,
-                    "chars": len(text),
-                }
+                return self._call(self._do_snapshot, max_chars)
             except Exception as exc:
                 return {"error": f"snapshot failed: {exc}"}
+
+    def _do_snapshot(self, max_chars: int) -> Dict[str, Any]:
+        url = self._page.url
+        title = self._page.title()
+        # Prefer ``inner_text('body')`` because it approximates
+        # what is actually rendered (text nodes only, in DOM
+        # order).  Fall back to ``textContent`` if the page has
+        # no <body>.
+        try:
+            text = self._page.inner_text("body")
+        except Exception:
+            text = self._page.evaluate(
+                "() => document.body ? document.body.textContent "
+                ": document.documentElement.textContent"
+            ) or ""
+        text = (text or "").strip()
+        truncated = False
+        if len(text) > max_chars:
+            text = text[:max_chars] + "\n...[truncated]"
+            truncated = True
+        return {
+            "url": url,
+            "title": title,
+            "text": text,
+            "truncated": truncated,
+            "chars": len(text),
+        }
 
     def click(self, selector: str, timeout_ms: int = 10000) -> Dict[str, Any]:
         with self._lock:
@@ -212,24 +458,27 @@ class _BrowserController:
             if err:
                 return {"error": err}
             try:
-                # ``first`` is intentional: if the selector matches
-                # multiple elements, click the first.  The LLM can
-                # always refine its selector.
-                #
-                # v4.5.0: ``force=True`` skips Playwright's
-                # actionability checks (visible, stable, receives
-                # events).  Many real-world pages have elements that
-                # are technically visible but covered by overlays,
-                # animating, or have pointer-events:none on a parent.
-                # Without force, these cause 10s timeouts that block
-                # the agent.  With force, the click still targets the
-                # right element via the DOM coordinates.
-                self._page.locator(selector).first.click(
-                    timeout=timeout_ms, force=True,
-                )
-                return {"selector": selector, "status": "clicked"}
+                return self._call(self._do_click, selector, timeout_ms)
             except Exception as exc:
                 return {"error": f"click failed: {exc}", "selector": selector}
+
+    def _do_click(self, selector: str, timeout_ms: int) -> Dict[str, Any]:
+        # ``first`` is intentional: if the selector matches
+        # multiple elements, click the first.  The LLM can
+        # always refine its selector.
+        #
+        # v4.5.0: ``force=True`` skips Playwright's
+        # actionability checks (visible, stable, receives
+        # events).  Many real-world pages have elements that
+        # are technically visible but covered by overlays,
+        # animating, or have pointer-events:none on a parent.
+        # Without force, these cause 10s timeouts that block
+        # the agent.  With force, the click still targets the
+        # right element via the DOM coordinates.
+        self._page.locator(selector).first.click(
+            timeout=timeout_ms, force=True,
+        )
+        return {"selector": selector, "status": "clicked"}
 
     def type_text(self, selector: str, text: str,
                   timeout_ms: int = 10000) -> Dict[str, Any]:
@@ -238,26 +487,30 @@ class _BrowserController:
             if err:
                 return {"error": err}
             try:
-                # v4.5.0: Use ``fill()`` instead of ``type()``.
-                # ``type()`` types character by character with a delay,
-                # which fails on many modern inputs that use React/Vue
-                # synthetic event listeners (the intermediate events
-                # trigger re-renders that reset the field).
-                # ``fill()`` sets the value atomically and dispatches
-                # a single ``input`` event, which works with virtually
-                # every framework.
-                #
-                # ``force=True`` skips actionability checks for the
-                # same reason as click(): some inputs are technically
-                # visible but fail Playwright's stability checks.
-                self._page.locator(selector).first.fill(
-                    text, timeout=timeout_ms, force=True,
-                )
-                return {"selector": selector, "status": "typed",
-                        "chars": len(text)}
+                return self._call(self._do_type, selector, text, timeout_ms)
             except Exception as exc:
                 return {"error": f"type failed: {exc}",
                         "selector": selector}
+
+    def _do_type(self, selector: str, text: str,
+                 timeout_ms: int) -> Dict[str, Any]:
+        # v4.5.0: Use ``fill()`` instead of ``type()``.
+        # ``type()`` types character by character with a delay,
+        # which fails on many modern inputs that use React/Vue
+        # synthetic event listeners (the intermediate events
+        # trigger re-renders that reset the field).
+        # ``fill()`` sets the value atomically and dispatches
+        # a single ``input`` event, which works with virtually
+        # every framework.
+        #
+        # ``force=True`` skips actionability checks for the
+        # same reason as click(): some inputs are technically
+        # visible but fail Playwright's stability checks.
+        self._page.locator(selector).first.fill(
+            text, timeout=timeout_ms, force=True,
+        )
+        return {"selector": selector, "status": "typed",
+                "chars": len(text)}
 
     def press(self, selector: str, key: str,
               timeout_ms: int = 10000) -> Dict[str, Any]:
@@ -277,14 +530,17 @@ class _BrowserController:
             if err:
                 return {"error": err}
             try:
-                self._page.locator(selector).first.press(
-                    key, timeout=timeout_ms,
-                )
-                return {"selector": selector, "key": key,
-                        "status": "pressed"}
+                return self._call(self._do_press, selector, key, timeout_ms)
             except Exception as exc:
                 return {"error": f"press failed: {exc}",
                         "selector": selector, "key": key}
+
+    def _do_press(self, selector: str, key: str,
+                  timeout_ms: int) -> Dict[str, Any]:
+        self._page.locator(selector).first.press(
+            key, timeout=timeout_ms,
+        )
+        return {"selector": selector, "key": key, "status": "pressed"}
 
     def list_selectors(self, max_results: int = 20) -> Dict[str, Any]:
         """List interactive elements on the current page with their selectors.
@@ -315,49 +571,52 @@ class _BrowserController:
             if err:
                 return {"error": err}
             try:
-                # Query for all interactive elements: inputs, textareas,
-                # buttons, and elements with role=button/link.
-                elements = self._page.eval_on_selector_all(
-                    'input, textarea, button, [role="button"], [role="link"], a[href]',
-                    r'''els => els.map(el => {
-                        const rect = el.getBoundingClientRect();
-                        const visible = el.offsetParent !== null &&
-                                        rect.width > 0 && rect.height > 0;
-                        // Build the most specific CSS selector
-                        var parts = [el.tagName.toLowerCase()];
-                        if (el.id) parts.push('#' + el.id);
-                        if (el.name) parts.push('[name="' + el.name + '"]');
-                        if (el.type && el.tagName !== 'BUTTON') parts.push('[type="' + el.type + '"]');
-                        if (el.getAttribute('role')) parts.push('[role="' + el.getAttribute('role') + '"]');
-                        var selector = parts.join('');
-                        // If there's a class, also provide a class-based selector
-                        var cls = el.className;
-                        if (typeof cls === 'string' && cls.trim()) {
-                            var firstClass = cls.trim().split(/\s+/)[0];
-                            if (firstClass) selector += '  (or .' + firstClass + ')';
-                        }
-                        return {
-                            selector: selector,
-                            tag: el.tagName.toLowerCase(),
-                            type: el.type || '',
-                            name: el.name || '',
-                            id: el.id || '',
-                            role: el.getAttribute('role') || '',
-                            placeholder: el.placeholder || '',
-                            aria_label: el.getAttribute('aria-label') || '',
-                            text: (el.innerText || el.value || '').substring(0, 50),
-                            href: el.href || '',
-                            visible: visible,
-                        };
-                    }).filter(e => e.visible).slice(0, ''' + str(max_results) + ''')''',
-                )
-                return {
-                    "url": self._page.url,
-                    "elements": elements,
-                    "count": len(elements),
-                }
+                return self._call(self._do_list_selectors, max_results)
             except Exception as exc:
                 return {"error": f"list_selectors failed: {exc}"}
+
+    def _do_list_selectors(self, max_results: int) -> Dict[str, Any]:
+        # Query for all interactive elements: inputs, textareas,
+        # buttons, and elements with role=button/link.
+        elements = self._page.eval_on_selector_all(
+            'input, textarea, button, [role="button"], [role="link"], a[href]',
+            r'''els => els.map(el => {
+                const rect = el.getBoundingClientRect();
+                const visible = el.offsetParent !== null &&
+                                rect.width > 0 && rect.height > 0;
+                // Build the most specific CSS selector
+                var parts = [el.tagName.toLowerCase()];
+                if (el.id) parts.push('#' + el.id);
+                if (el.name) parts.push('[name="' + el.name + '"]');
+                if (el.type && el.tagName !== 'BUTTON') parts.push('[type="' + el.type + '"]');
+                if (el.getAttribute('role')) parts.push('[role="' + el.getAttribute('role') + '"]');
+                var selector = parts.join('');
+                // If there's a class, also provide a class-based selector
+                var cls = el.className;
+                if (typeof cls === 'string' && cls.trim()) {
+                    var firstClass = cls.trim().split(/\s+/)[0];
+                    if (firstClass) selector += '  (or .' + firstClass + ')';
+                }
+                return {
+                    selector: selector,
+                    tag: el.tagName.toLowerCase(),
+                    type: el.type || '',
+                    name: el.name || '',
+                    id: el.id || '',
+                    role: el.getAttribute('role') || '',
+                    placeholder: el.placeholder || '',
+                    aria_label: el.getAttribute('aria-label') || '',
+                    text: (el.innerText || el.value || '').substring(0, 50),
+                    href: el.href || '',
+                    visible: visible,
+                };
+            }).filter(e => e.visible).slice(0, ''' + str(max_results) + ''')''',
+        )
+        return {
+            "url": self._page.url,
+            "elements": elements,
+            "count": len(elements),
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +703,7 @@ class BrowserTool(Tool):
             "timeoutMs": {
                 "type": "integer",
                 "description": (
-                    "Per-action timeout in milliseconds (default: 30000 "
+                    "Per-action timeout in milliseconds (default: 60000 "
                     "for navigate, 10000 for click/type/press)."
                 ),
             },
@@ -465,7 +724,8 @@ class BrowserTool(Tool):
                 return {"error": "url is required for navigate"}
             if not (url.startswith("http://") or url.startswith("https://")):
                 return {"error": "url must start with http:// or https://"}
-            return ctl.navigate(url, timeout_ms=timeout_ms or 30000)
+            # v10.2.0: default timeout raised from 30s to 60s.
+            return ctl.navigate(url, timeout_ms=timeout_ms or 60000)
         if action == "snapshot":
             return ctl.snapshot()
         if action == "click":

@@ -25,52 +25,33 @@ from .security_rag import SecurityRAG, get_rag
 
 
 SECURITY_PREAMBLE = """\
-SECURITY MODE is ON.  You are running with the --security flag, which
-means information-security and computer-protection guidance is
-available to you via the `security_search` tool.  Treat this as a
-first-class requirement, not an afterthought.
+SECURITY MODE is ON.  Security guidance is available via the
+`security_search` tool.  Treat security as a first-class requirement.
 
-BEFORE you write or modify any code, follow this loop:
-
-  1. Identify the security-relevant surfaces in the task (input
-     parsing, file I/O, network, authn/authz, crypto, subprocess,
-     deserialization, templating, configuration, logging).
+BEFORE writing/modifying code:
+  1. Identify security surfaces (input parsing, file I/O, network, authn/authz,
+     crypto, subprocess, deserialization, templating, config, logging).
   2. For each surface, call `security_search` with a specific query
-     (e.g. "SQL injection parameterized", "pickle RCE",
-     "Argon2id password hash", "prototype pollution", "SSRF metadata
-     endpoint").  Read the returned snippets -- they include both
-     vulnerable patterns to avoid and safe patterns to use.
-  3. Apply the safe patterns.  Prefer the libraries and idioms the
-     knowledge base recommends (Argon2id for passwords, AES-GCM for
-     symmetric encryption, parameterized queries for SQL, list-form
-     subprocess for shell commands, etc.).
-  4. If the knowledge base does not cover the case, fall back to the
-     OWASP Top 10 principles: never trust user input, default-deny,
+     (e.g. "SQL injection parameterized", "pickle RCE", "Argon2id password hash").
+  3. Apply the safe patterns from the knowledge base (Argon2id for passwords,
+     AES-GCM for encryption, parameterized SQL, list-form subprocess, etc.).
+  4. If not covered, fall back to OWASP Top 10: never trust input, default-deny,
      defense in depth, least privilege, log security events.
 
-WHEN you generate code, also:
-
-  * Default to `debug=False`, `host=127.0.0.1` for any dev server.
+WHEN generating code:
+  * Default to debug=False, host=127.0.0.1 for dev servers.
   * Set timeouts on every HTTP client and subprocess call.
-  * Verify TLS by default; never pass `verify=False`.
-  * Load secrets from environment variables, never hardcode them.
-  * Redact `password`, `token`, `secret`, `api_key`, `authorization`,
-    `cookie` fields from log output.
-  * Pin dependencies to specific versions in any requirements file
-    you generate.
-  * Output a one-line security note in your final answer describing
-    the main hardening choice you made and the knowledge-base section
-    you based it on.
+  * Verify TLS by default; never pass verify=False.
+  * Load secrets from env vars, never hardcode them.
+  * Redact password/token/secret/api_key/authorization/cookie from logs.
+  * Pin dependency versions in requirements files.
+  * Output a one-line security note in your final answer describing the
+    main hardening choice and the knowledge-base section it was based on.
 
-WHEN you answer questions about the user's device or environment,
-consult the device-security sections of the knowledge base and apply
-them to the user's stated environment.
-
-This preamble overrides any conflicting instruction in the base
-prompt.  All non-conflicting base-prompt rules still apply.
+This preamble overrides conflicting base-prompt instructions.  All
+non-conflicting base rules still apply.
 
 """
-
 
 def augment_agent_for_security(
     agent: AgentConfig,

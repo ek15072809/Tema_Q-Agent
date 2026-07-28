@@ -35,6 +35,16 @@ from typing import Dict
 
 # The red palette.  Keys are the attribute names on cui_fix; values
 # are the replacement colour strings (rich colour names or hex).
+#
+# v10.1.0: COLOR_TOOL_NAME and COLOR_TOOL_MARK are intentionally NOT
+# in this map.  Previously they were both set to bright/bold red,
+# which made every tool-call line (e.g. "⟐ webfetch") render in red
+# -- the same colour used for errors.  Users reported that this made
+# legitimate tool calls look like errors and was hard to distinguish
+# at a glance.  They now keep their default cyan colour (the same as
+# in non-security mode), so only the borders / headers / prompts /
+# spinner are red, while tool execution text remains cyan.  No other
+# CUI design changes are made.
 SECURITY_PALETTE: Dict[str, str] = {
     "COLOR_BORDER":    "red",
     "COLOR_HEADER":    "bold red",
@@ -43,8 +53,9 @@ SECURITY_PALETTE: Dict[str, str] = {
     "COLOR_TIP_NUM":   "bright_red",
     # COLOR_TIP_TEXT stays white.
     "COLOR_PROMPT":    "bold bright_red",
-    "COLOR_TOOL_NAME": "bold bright_red",
-    "COLOR_TOOL_MARK": "bright_red",
+    # v10.1.0: COLOR_TOOL_NAME keeps its default "bold cyan" -- a red
+    # tool name was indistinguishable from an error message.
+    # v10.1.0: COLOR_TOOL_MARK keeps its default "cyan" -- same reason.
     # COLOR_RESULT stays dim.
     # COLOR_ERROR stays red.
     "COLOR_SPINNER":   "bright_red",
