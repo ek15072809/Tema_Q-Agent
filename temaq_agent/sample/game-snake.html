@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Game</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Inter',sans-serif;background:#0F1115;color:#F0F0F0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1{font-size:2rem;margin-bottom:.4rem;}.subtitle{color:#8B919E;font-size:.88rem;margin-bottom:1rem;}
+.score-row{display:flex;gap:2rem;margin-bottom:1rem;font-family:'JetBrains Mono',monospace;}.score-row strong{font-size:1.4rem;color:#BEF264;display:block;}.score-row span{font-size:.78rem;color:#8B919E;text-transform:uppercase;}
+canvas{background:#1A1D24;border:2px solid #2D333B;border-radius:8px;display:block;}
+.controls{margin-top:1rem;text-align:center;font-size:.82rem;color:#8B919E;}.controls kbd{background:#1A1D24;border:1px solid #2D333B;padding:.2em .5em;border-radius:3px;font-family:'JetBrains Mono',monospace;font-size:.78rem;}
+.btn{background:#BEF264;color:#0F1115;border:none;padding:.6em 1.4em;border-radius:6px;font-weight:700;cursor:pointer;font-family:inherit;font-size:.9rem;margin-top:1rem;}
+.gameover{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#1A1D24;border:2px solid #F87171;border-radius:12px;padding:2rem;text-align:center;display:none;z-index:10;}.gameover.is-visible{display:block;}.gameover h2{color:#F87171;margin-bottom:.5rem;}
+</style>
+</head>
+<body>
+<h1>Snake</h1><p class="subtitle">Use arrow keys or WASD. Eat food, grow, don't hit yourself.</p>
+<div class="score-row"><div><strong id="score">0</strong><span>Score</span></div><div><strong id="best">0</strong><span>Best</span></div></div>
+<canvas id="canvas" width="400" height="400"></canvas>
+<div class="controls">Move: <kbd>Arrow</kbd> or <kbd>WASD</kbd> - Pause: <kbd>Space</kbd></div>
+<button class="btn" id="restart">Restart</button>
+<div class="gameover" id="gameover"><h2>Game Over</h2><p id="final-score">Final score: 0</p><button class="btn" onclick="restartGame()">Play Again</button></div>
+<script>
+const canvas=document.getElementById('canvas');const ctx=canvas.getContext('2d');const CELL=20;const COLS=canvas.width/CELL;const ROWS=canvas.height/CELL;
+let snake,food,dx,dy,score,best,gameOver,paused,lastTick;
+best=parseInt(localStorage.getItem('snake-best')||'0');document.getElementById('best').textContent=best;
+function init(){snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];food=spawnFood();dx=1;dy=0;score=0;gameOver=false;paused=false;document.getElementById('score').textContent=0;document.getElementById('gameover').classList.remove('is-visible');}
+function spawnFood(){while(true){const f={x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)};if(!snake.some(s=>s.x===f.x&&s.y===f.y))return f;}}
+function tick(){if(gameOver||paused)return;const head={x:snake[0].x+dx,y:snake[0].y+dy};
+if(head.x<0||head.x>=COLS||head.y<0||head.y>=ROWS||snake.some(s=>s.x===head.x&&s.y===head.y)){gameOver=true;if(score>best){best=score;localStorage.setItem('snake-best',best);document.getElementById('best').textContent=best;}document.getElementById('final-score').textContent='Final score: '+score;document.getElementById('gameover').classList.add('is-visible');return;}
+snake.unshift(head);if(head.x===food.x&&head.y===food.y){score+=10;document.getElementById('score').textContent=score;food=spawnFood();}else{snake.pop();}}
+function draw(){ctx.fillStyle='#1A1D24';ctx.fillRect(0,0,canvas.width,canvas.height);
+ctx.strokeStyle='#2D333B';ctx.lineWidth=.5;for(let i=0;i<=COLS;i++){ctx.beginPath();ctx.moveTo(i*CELL,0);ctx.lineTo(i*CELL,canvas.height);ctx.stroke();}for(let i=0;i<=ROWS;i++){ctx.beginPath();ctx.moveTo(0,i*CELL);ctx.lineTo(canvas.width,i*CELL);ctx.stroke();}
+ctx.fillStyle='#BEF264';ctx.beginPath();ctx.arc(food.x*CELL+CELL/2,food.y*CELL+CELL/2,CELL/2-2,0,Math.PI*2);ctx.fill();
+snake.forEach((s,i)=>{ctx.fillStyle=i===0?'#BEF264':'#8B919E';ctx.fillRect(s.x*CELL+1,s.y*CELL+1,CELL-2,CELL-2);});}
+function loop(ts){if(!lastTick)lastTick=ts;if(ts-lastTick>100){tick();lastTick=ts;}draw();requestAnimationFrame(loop);}
+window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();
+if(k==='arrowup'||k==='w'){if(dy!==1){dx=0;dy=-1;}e.preventDefault();}
+else if(k==='arrowdown'||k==='s'){if(dy!==-1){dx=0;dy=1;}e.preventDefault();}
+else if(k==='arrowleft'||k==='a'){if(dx!==1){dx=-1;dy=0;}e.preventDefault();}
+else if(k==='arrowright'||k==='d'){if(dx!==-1){dx=1;dy=0;}e.preventDefault();}
+else if(k===' '){paused=!paused;e.preventDefault();}});
+function restartGame(){init();lastTick=0;}
+document.getElementById('restart').addEventListener('click',restartGame);
+init();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

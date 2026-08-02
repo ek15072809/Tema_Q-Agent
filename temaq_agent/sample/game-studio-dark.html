@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Forge Interactive — Game Studio Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0E14;--bg-2:#131820;--ink:#E8ECF0;--ink-soft:#6B7B8F;--cyan:#00D9FF;--magenta:#FF00AA;--line:#2A3340;--white:#FFFFFF;--font-display:'Russo One',sans-serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6rem;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;background-image:radial-gradient(circle at 20% 20%,rgba(0,217,255,.06),transparent 40%),radial-gradient(circle at 80% 80%,rgba(255,0,170,.06),transparent 40%);}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);letter-spacing:.01em;text-transform:uppercase;line-height:1.1;}
+h1{font-size:clamp(2.4rem,5vw,3.6rem);}h1 .cyan{color:var(--cyan);}h1 .magenta{color:var(--magenta);}h2{font-size:1.6rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--cyan);text-decoration:none;}:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;}::selection{background:var(--cyan);color:var(--bg);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-6) 0;}.section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}.nav__logo{font-family:var(--font-display);font-size:1.2rem;}.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-family:var(--font-display);font-size:.82rem;text-transform:uppercase;}.nav__links a{color:var(--ink-soft);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-display);font-size:.95rem;text-transform:uppercase;padding:.7em 1.8em;border:none;cursor:pointer;color:var(--bg);background:var(--cyan);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);}.btn--magenta{background:var(--magenta);color:#fff;}.btn--outline{background:transparent;color:var(--ink);border:2px solid var(--line);clip-path:none;}
+.game-card{position:relative;overflow:hidden;cursor:pointer;}.game-card__media{aspect-ratio:16/9;background:linear-gradient(135deg,var(--bg-2),var(--bg));position:relative;border:1px solid var(--line);}.game-card__overlay{position:absolute;inset:0;background:linear-gradient(0deg,rgba(10,14,20,.9),transparent 50%);display:flex;flex-direction:column;justify-content:flex-end;padding:var(--space-3);}.game-card__title{font-family:var(--font-display);font-size:1.3rem;text-transform:uppercase;color:#fff;}.game-card__genre{font-size:.78rem;color:var(--cyan);text-transform:uppercase;letter-spacing:.1em;}
+.team-card{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-3);background:var(--bg-2);border:1px solid var(--line);}.team-card__avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--cyan),var(--magenta));flex:none;}.team-card__name{font-family:var(--font-display);font-size:1rem;}.team-card__role{font-size:.82rem;color:var(--cyan);}
+.tag{display:inline-flex;font-family:var(--font-display);font-size:.72rem;text-transform:uppercase;padding:.2em .5em;background:var(--bg-2);color:var(--ink-soft);border:1px solid var(--line);}.tag--new{color:var(--cyan);border-color:var(--cyan);}.tag--beta{color:var(--magenta);border-color:var(--magenta);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;text-align:center;font-family:var(--font-display);font-size:.82rem;text-transform:uppercase;color:var(--ink-soft);}
+@media(max-width:760px){.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Forge Interactive — ゲームスタジオのデザインシステム。ダーク×シアン×マゼンタ。Russo One見出し+Inter。
+  主なコンポーネント: h1 .cyan/.magenta(色別), .btn(clip-path斜め切り抜き), .game-card(16:9+overlay+title),
+  .team-card(円アバターグラデーション), .tag--new/--beta
+  body はヒーロー+ゲームカード+チーム+採用CTAでゲームスタジオサイトを構築する。 -->
+</body>
+</html>

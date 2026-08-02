@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Telemed — Telemedicine App Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Telemed"
+   テレメディスン(オンライン診療)アプリ。柔らかなブルーと
+   ミントを組み合わせた安心感のある配色。ビデオ通話UI、
+   医師リスト、予約カレンダー、処方箋管理など。
+
+   Tokens:
+   --bg        : 背景
+   --bg-2      : カード背景
+   --blue      : アクセント(ブルー)
+   --mint      : 副アクセント(ミント)
+   --ink       : 本文
+   --ink-soft  : 副次
+   ============================================================ */
+:root{
+  --bg:#F0F7FF; --bg-2:#FFFFFF; --blue:#3B82F6; --blue-dim:#DBEAFE; --mint:#10B981; --mint-dim:#D1FAE5;
+  --ink:#1E293B; --ink-soft:#64748B; --line:#E2E8F0; --white:#FFFFFF;
+  --danger:#EF4444; --warning:#F59E0B;
+  --font-display:'DM Sans',sans-serif; --font-body:'Inter',sans-serif;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem;
+  --radius-sm:8px; --radius-md:12px; --radius-lg:20px; --container:1100px;
+  --shadow-sm:0 2px 8px rgba(59,130,246,.08);
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.015em;}
+h1{font-size:clamp(1.8rem,3.6vw,2.4rem);line-height:1.2;} h2{font-size:1.4rem;} h3{font-size:1.05rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--blue);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px;} ::selection{background:var(--blue-dim);}
+.app{display:grid;grid-template-columns:280px 1fr;min-height:100vh;}
+.sidebar{background:var(--white);border-right:1px solid var(--line);padding:var(--space-3);display:flex;flex-direction:column;gap:.3rem;}
+.sidebar__brand{font-family:var(--font-display);font-weight:700;font-size:1.1rem;margin-bottom:var(--space-3);display:flex;align-items:center;gap:.5rem;}
+.sidebar__brand::before{content:'';width:28px;height:28px;border-radius:8px;background:var(--blue);}
+.sidebar__item{display:flex;align-items:center;gap:.8em;padding:.7em .8em;border-radius:var(--radius-sm);color:var(--ink);text-decoration:none;font-size:.9rem;cursor:pointer;}
+.sidebar__item:hover{background:var(--bg);} .sidebar__item.is-active{background:var(--blue-dim);color:var(--blue);font-weight:600;}
+.sidebar__icon{width:20px;text-align:center;color:var(--ink-soft);} .sidebar__item.is-active .sidebar__icon{color:var(--blue);}
+.main{padding:var(--space-4);overflow-y:auto;}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-4);}
+.topbar__search{flex:1;max-width:400px;background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);padding:.6em 1em;display:flex;align-items:center;gap:.5rem;}
+.topbar__search input{flex:1;border:none;outline:none;background:transparent;font-family:inherit;color:var(--ink);}
+.video-call{background:var(--ink);border-radius:var(--radius-md);aspect-ratio:16/9;position:relative;overflow:hidden;margin-bottom:var(--space-3);}
+.video-call__main{position:absolute;inset:0;background:linear-gradient(135deg,#334155,#1E293B);}
+.video-call__pip{position:absolute;bottom:var(--space-2);right:var(--space-2);width:120px;aspect-ratio:4/3;background:#475569;border-radius:var(--radius-sm);border:2px solid var(--white);}
+.video-call__controls{position:absolute;bottom:var(--space-3);left:50%;transform:translateX(-50%);display:flex;gap:.5rem;background:rgba(0,0,0,.5);padding:.5rem;border-radius:99px;}
+.video-call__btn{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:1rem;}
+.video-call__btn--end{background:var(--danger);}
+.doctor-list{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-3);margin-bottom:var(--space-4);}
+.doctor-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);text-align:center;}
+.doctor-card__avatar{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--mint));margin:0 auto var(--space-2);}
+.doctor-card__name{font-family:var(--font-display);font-weight:600;font-size:.95rem;} .doctor-card__specialty{font-size:.82rem;color:var(--blue);margin-bottom:.3rem;}
+.doctor-card__rating{font-size:.8rem;color:var(--warning);margin-bottom:.5rem;} .doctor-card__status{display:inline-flex;align-items:center;gap:.3em;font-size:.75rem;color:var(--mint);}
+.doctor-card__status::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--mint);}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.85rem;padding:.55em 1.2em;border-radius:var(--radius-sm);border:1px solid transparent;cursor:pointer;text-decoration:none;}
+.btn--primary{background:var(--blue);color:#fff;} .btn--primary:hover{background:#2563EB;}
+.btn--mint{background:var(--mint);color:#fff;} .btn--secondary{background:var(--white);color:var(--ink);border-color:var(--line);}
+.calendar{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);margin-bottom:var(--space-3);}
+.calendar__header{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-2);}
+.calendar__grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;}
+.calendar__day-header{text-align:center;font-size:.72rem;font-weight:600;color:var(--ink-soft);padding:.4em;}
+.calendar__day{text-align:center;padding:.6em;border-radius:var(--radius-sm);cursor:pointer;font-size:.85rem;}
+.calendar__day:hover{background:var(--bg);} .calendar__day.is-selected{background:var(--blue);color:#fff;font-weight:600;}
+.calendar__day.is-disabled{color:var(--line);cursor:not-allowed;} .calendar__day.has-slot::after{content:'';display:block;width:4px;height:4px;border-radius:50%;background:var(--mint);margin:2px auto 0;}
+.time-slots{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;}
+.time-slot{padding:.5em;text-align:center;background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);font-size:.82rem;cursor:pointer;}
+.time-slot:hover{border-color:var(--blue);color:var(--blue);} .time-slot.is-selected{background:var(--blue);color:#fff;border-color:var(--blue);}
+.time-slot.is-booked{background:var(--bg);color:var(--line);cursor:not-allowed;text-decoration:line-through;}
+.tag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:600;padding:.2em .5em;border-radius:4px;}
+.tag--mint{background:var(--mint-dim);color:var(--mint);} .tag--blue{background:var(--blue-dim);color:var(--blue);} .tag--warning{background:#FEF3C7;color:var(--warning);}
+.footer{border-top:1px solid var(--line);padding:var(--space-3);text-align:center;font-size:.82rem;color:var(--ink-soft);}
+@media(max-width:900px){.app{grid-template-columns:1fr;}.sidebar{display:none;}.doctor-list{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Telemed — テレメディスンアプリのデザインシステム。
+  ブルー×ミント×柔らかな背景。DM Sans見出し+Inter本文。
+  主なコンポーネント: .app(.sidebar+.main), .sidebar__item(.is-active),
+  .video-call(16:9+.video-call__pip PIP+.video-call__controls 丸ボタン),
+  .doctor-card(円形アバター+status ドット), .calendar(.calendar__grid+.calendar__day.is-selected+has-slot),
+  .time-slots(.time-slot.is-selected/.is-booked), .tag--mint/--blue/--warning, .btn--primary/--mint
+  body はサイドバー+ビデオ通話+医師リスト+予約カレンダー+時間枠でテレメディスン画面を構築する。 -->
+</body>
+</html>

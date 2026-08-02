@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whitfield & Vale — Law Firm Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,400;0,500;0,600;1,400&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F6F5F1;--bg-2:#EDEBE3;--navy:#101B2E;--ink:#1E232B;--ink-soft:#5B6472;--gold:#9C7A2E;--gold-soft:#EFE7D4;--line:#D8D4C8;--white:#FFFFFF;--font-display:'Spectral',serif;--font-body:'Source Sans 3',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.6rem;--space-5:4.4rem;--space-6:7rem;--radius-sm:2px;--radius-md:4px;--container:1160px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--navy);margin:0 0 var(--space-3);font-weight:500;letter-spacing:-.005em;}
+h1{font-size:clamp(2.2rem,4.4vw,3.4rem);line-height:1.15;}h1 em{font-style:italic;color:var(--gold);}h2{font-size:1.6rem;}h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}p.lede{font-size:1.1rem;color:var(--ink);}
+.eyebrow{font-family:var(--font-body);font-weight:600;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);display:flex;align-items:center;gap:.6em;margin-bottom:var(--space-3);}.eyebrow::after{content:'';flex:1;height:1px;background:var(--line);}
+a{color:var(--navy);text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px;}a:hover{color:var(--gold);}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}::selection{background:var(--gold-soft);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-6) 0;}.section--alt{background:var(--bg-2);}.section--dark{background:var(--navy);color:#EDEBE3;}.section--dark h2,.section--dark h3{color:#fff;}.section--dark p{color:#B7BCC6;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-4) 0;border-bottom:1px solid var(--line);}.nav__logo{font-family:var(--font-display);font-size:1.5rem;font-weight:600;color:var(--navy);letter-spacing:.02em;}.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.82rem;letter-spacing:.03em;text-transform:uppercase;}.nav__links a{color:var(--ink);text-decoration:none;}.nav__links a:hover{color:var(--gold);}
+.btn{display:inline-flex;align-items:center;gap:.5em;font-weight:600;font-size:.82rem;letter-spacing:.04em;text-transform:uppercase;padding:1em 2em;border-radius:var(--radius-sm);border:1px solid var(--navy);cursor:pointer;text-decoration:none;}.btn--primary{background:var(--navy);color:#fff;}.btn--primary:hover{background:var(--gold);border-color:var(--gold);}.btn--secondary{background:transparent;color:var(--navy);}.btn--secondary:hover{border-color:var(--gold);color:var(--gold);}.btn--on-dark{border-color:#fff;color:#fff;}.btn--on-dark:hover{background:var(--gold);border-color:var(--gold);}
+.card{background:var(--white);border:1px solid var(--line);padding:var(--space-4);}.card__number{font-family:var(--font-display);font-size:.85rem;color:var(--gold);margin-bottom:var(--space-2);}
+.team-card{text-align:left;}.team-card__photo{aspect-ratio:4/5;background:var(--bg-2);margin-bottom:var(--space-2);}.team-card__name{font-family:var(--font-display);font-size:1.1rem;color:var(--navy);}.team-card__role{font-size:.82rem;color:var(--gold);text-transform:uppercase;letter-spacing:.04em;}
+.stat__value{font-family:var(--font-display);font-size:2.4rem;font-weight:500;color:var(--navy);}.stat__label{font-size:.82rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;margin-top:.3em;}
+.timeline{border-left:1px solid var(--line);padding-left:var(--space-4);}.timeline__item{position:relative;padding-bottom:var(--space-4);}.timeline__item::before{content:'';position:absolute;left:calc(-1 * var(--space-4) - 4px);top:.4em;width:8px;height:8px;background:var(--gold);}.timeline__year{font-family:var(--font-display);font-size:1.1rem;color:var(--gold);}
+.tag{display:inline-block;font-size:.7rem;letter-spacing:.04em;text-transform:uppercase;padding:.3em .8em;border:1px solid var(--gold);color:var(--gold);}.tag--filled{background:var(--navy);color:#fff;border-color:var(--navy);}
+.cta-banner{background:var(--navy);color:#EDEBE3;padding:var(--space-5);text-align:center;}.cta-banner h2{color:#fff;}.cta-banner p{color:#B7BCC6;}
+.contact-panel{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:var(--space-4) 0;}.contact-panel dt{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--gold);margin-top:var(--space-2);}.contact-panel dd{margin:0;font-family:var(--font-display);font-size:1.1rem;color:var(--navy);}
+label{display:block;font-weight:600;font-size:.82rem;letter-spacing:.03em;text-transform:uppercase;color:var(--ink);margin-bottom:.6em;}input[type="text"],input[type="email"],input[type="tel"],textarea,select{width:100%;font-family:var(--font-body);font-size:1rem;color:var(--ink);background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);padding:.85em 1.1em;}input:focus,textarea:focus{border-color:var(--gold);}textarea{min-height:130px;resize:vertical;}.field{margin-bottom:var(--space-3);}
+.footer{background:var(--bg-2);border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.85rem;color:var(--ink-soft);}.footer h4{font-family:var(--font-display);color:var(--navy);font-size:1rem;margin-bottom:var(--space-2);}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Whitfield & Vale — 法律事務所のデザインシステム。ネイビー×ゴールド。Spectralセリフ+Source Sans 3。
+  主なコンポーネント: .eyebrow(::after延長線), .card(.card__number), .team-card(4:5写真+role),
+  .timeline(.timeline__year), .contact-panel(dl), .cta-banner(ネイビー), .tag/--filled
+  body はヒーロー+専門分野+チーム+沿革+CTAで法律事務所サイトを構築する。 -->
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arena — Esports Leaderboard Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0E14;--bg-2:#131820;--bg-3:#1C2330;--ink:#E8ECF0;--ink-soft:#6B7B8F;--cyan:#00F0FF;--magenta:#FF00AA;--gold:#FFD600;--line:#2A3340;--font-display:'Chakra Petch',sans-serif;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:4px;--radius-md:8px;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:600;text-transform:uppercase;letter-spacing:.02em;}
+h1{font-size:clamp(1.8rem,3.6vw,2.4rem);}h2{font-size:1.2rem;}h3{font-size:.95rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--cyan);text-decoration:none;}:focus-visible{outline:1px solid var(--cyan);outline-offset:2px;}::selection{background:var(--cyan);color:var(--bg);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-4) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-2) 0;border-bottom:1px solid var(--line);}.nav__logo{font-family:var(--font-display);font-weight:700;font-size:1.1rem;text-transform:uppercase;}.nav__logo span{color:var(--cyan);}.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-family:var(--font-mono);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;}.nav__links a{color:var(--ink-soft);}
+.leaderboard-table{width:100%;border-collapse:collapse;}.leaderboard-table th{text-align:left;padding:.6em .8em;font-family:var(--font-mono);font-size:.7rem;text-transform:uppercase;color:var(--ink-soft);border-bottom:1px solid var(--line);letter-spacing:.05em;}.leaderboard-table td{padding:.7em .8em;border-bottom:1px solid var(--line);}.leaderboard-table tr:hover td{background:var(--bg-2);}
+.rank-cell{font-family:var(--font-display);font-weight:700;font-size:1.2rem;width:50px;text-align:center;}.rank-cell--1{color:var(--gold);}.rank-cell--2{color:#C0C0C0;}.rank-cell--3{color:#CD7F32;}
+.player-cell{display:flex;align-items:center;gap:.6rem;}.player-cell__avatar{width:36px;height:36px;border-radius:50%;background:var(--bg-3);border:2px solid var(--line);}.player-cell__name{font-weight:600;font-size:.9rem;}.player-cell__team{font-family:var(--font-mono);font-size:.72rem;color:var(--cyan);}
+.stat-cell{font-family:var(--font-mono);font-size:.85rem;text-align:right;}.stat-cell--win{color:var(--cyan);}.stat-cell--loss{color:var(--magenta);}
+.winrate-bar{width:80px;height:6px;background:var(--bg-3);border-radius:99px;overflow:hidden;display:inline-block;vertical-align:middle;}.winrate-bar__fill{height:100%;background:linear-gradient(90deg,var(--cyan),var(--gold));border-radius:99px;}
+.btn{display:inline-flex;align-items:center;gap:.3em;font-family:var(--font-display);font-weight:600;font-size:.82rem;text-transform:uppercase;padding:.5em 1.2em;border:1px solid var(--cyan);color:var(--cyan);cursor:pointer;background:transparent;}.btn--primary{background:var(--cyan);color:var(--bg);}
+.tag{display:inline-flex;font-family:var(--font-mono);font-size:.68rem;font-weight:700;padding:.2em .4em;border-radius:2px;text-transform:uppercase;}.tag--live{background:var(--magenta);color:#fff;}.tag--up{color:var(--cyan);}.tag--down{color:var(--magenta);}
+.footer{border-top:1px solid var(--line);padding:var(--space-3) 0;font-family:var(--font-mono);font-size:.78rem;color:var(--ink-soft);text-align:center;}
+@media(max-width:760px){.nav__links{display:none;}.leaderboard-table{font-size:.8rem;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Arena — eスポーツリーダーボードのデザインシステム。ダーク×シアン×マゼンタ×ゴールド。Chakra Petch+Inter+JetBrains Mono。
+  主なコンポーネント: .leaderboard-table(thモノスペース+tr:hover), .rank-cell--1/--2/--3(金銀銅),
+  .player-cell(avatar+name+team), .stat-cell--win/--loss, .winrate-bar(グラデーション棒),
+  .tag--live/--up/--down
+  body はナビ+リーダーボードテーブル(順位+プレイヤー+勝率+ stats)でランキングサイトを構築する。 -->
+</body>
+</html>

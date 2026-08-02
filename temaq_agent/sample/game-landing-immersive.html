@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wyrmsong — Game Landing Page Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0D0A08;--bg-2:#1A1310;--ink:#E8D5C0;--ink-soft:#8A7560;--gold:#C9A24B;--red:#8B2020;--line:#2A2018;--white:#FFFFFF;--font-display:'Cinzel',serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6rem;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;background-image:radial-gradient(ellipse at 50% 30%,rgba(139,32,32,.15),transparent 60%);}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--gold);margin:0 0 var(--space-3);font-weight:700;letter-spacing:.05em;text-transform:uppercase;line-height:1.1;}
+h1{font-size:clamp(2.8rem,6vw,4.5rem);}h2{font-size:1.8rem;}h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--gold);text-decoration:none;}:focus-visible{outline:1px solid var(--gold);outline-offset:3px;}::selection{background:var(--red);color:var(--gold);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-6) 0;}.section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(13,10,8,.8);backdrop-filter:blur(8px);}.nav__logo{font-family:var(--font-display);font-size:1.2rem;color:var(--gold);letter-spacing:.1em;}.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-family:var(--font-display);font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;}.nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-display);font-weight:700;font-size:1rem;text-transform:uppercase;letter-spacing:.05em;padding:.8em 2.4em;border:none;cursor:pointer;color:var(--bg);background:var(--gold);border-bottom:3px solid var(--red);}.btn:hover{background:#D4AC55;}.btn--outline{background:transparent;color:var(--gold);border:2px solid var(--gold);border-bottom:3px solid var(--red);}
+.feature-card{background:var(--bg-2);border:1px solid var(--line);padding:var(--space-4);text-align:center;}.feature-card__icon{font-size:2rem;margin-bottom:.5rem;}.feature-card__title{font-family:var(--font-display);font-size:1.1rem;color:var(--gold);margin-bottom:.3rem;}.feature-card__desc{font-size:.85rem;color:var(--ink-soft);}
+.screenshot{aspect-ratio:16/9;background:linear-gradient(135deg,var(--bg-2),var(--bg));border:1px solid var(--line);position:relative;overflow:hidden;}.screenshot__label{position:absolute;bottom:.6em;left:.6em;font-family:var(--font-display);font-size:.82rem;color:var(--gold);}
+.system-req{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);}.system-req__card{background:var(--bg-2);border:1px solid var(--line);padding:var(--space-3);}.system-req__title{font-family:var(--font-display);font-size:.85rem;color:var(--gold);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;}.system-req__list{list-style:none;padding:0;margin:0;font-size:.85rem;color:var(--ink-soft);line-height:1.8;}
+.tag{display:inline-flex;font-family:var(--font-display);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;padding:.2em .6em;border:1px solid var(--gold);color:var(--gold);}
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;text-align:center;font-family:var(--font-display);font-size:.82rem;text-transform:uppercase;color:var(--ink-soft);letter-spacing:.05em;}
+@media(max-width:760px){.system-req{grid-template-columns:1fr;}.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Wyrmsong — ゲームランディングページのデザインシステム。ダーク×ゴールド×赤。Cinzelファンタジーセリフ+Inter。
+  主なコンポーネント: .nav(fixed+blur), .btn(3px赤下線), .feature-card(icon+title), .screenshot(16:9+label),
+  .system-req(2カラム最小/推奨), .tag(ゴールド縁)
+  body はヒーロー+特徴+スクリーンショット+動作環境+購入CTAでゲームLPを構築する。 -->
+</body>
+</html>

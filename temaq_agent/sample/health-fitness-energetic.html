@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PulseFit — Fitness App Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "PulseFit"
+   フィットネスアプリ。エネルギッシュなライム×ダーク背景。
+   アスリート向けの力強いコンデンス書体、リング進捗、
+   ワークアウトカード、心拍グラフ、カロリーメーター。
+
+   Tokens:
+   --bg        : ダーク背景
+   --surface   : カード面
+   --lime      : アクセント(ライム)
+   --orange    : 副アクセント(オレンジ)
+   --ink       : 本文(白系)
+   --ink-soft  : 副次
+   ============================================================ */
+:root{
+  --bg:#0F1115; --surface:#1A1D24; --surface-2:#232830; --border:#2D333B;
+  --lime:#BEF264; --lime-2:#A3E635; --orange:#FB923C; --red:#F87171;
+  --ink:#F0F0F0; --ink-soft:#8B919E; --white:#FFFFFF;
+  --font-display:'Archivo',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'JetBrains Mono',monospace;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem;
+  --radius-sm:8px; --radius-md:14px; --radius-lg:22px; --container:1100px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:800;letter-spacing:-.02em;text-transform:uppercase;line-height:1.05;}
+h1{font-size:clamp(2rem,4vw,3rem);} h2{font-size:1.3rem;} h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--lime);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--lime);outline-offset:2px;border-radius:4px;} ::selection{background:var(--lime);color:var(--bg);}
+.app{display:grid;grid-template-columns:1fr;max-width:var(--container);margin:0 auto;padding:var(--space-3);gap:var(--space-3);}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:var(--space-2) 0;}
+.topbar__greeting{font-family:var(--font-display);font-weight:700;font-size:1.2rem;text-transform:none;letter-spacing:0;} .topbar__greeting span{color:var(--lime);}
+.topbar__date{font-family:var(--font-mono);font-size:.78rem;color:var(--ink-soft);}
+.ring-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-3);}
+.ring-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-3);text-align:center;}
+.ring{width:100px;height:100px;margin:0 auto;position:relative;} .ring svg{transform:rotate(-90deg);}
+.ring__bg{fill:none;stroke:var(--surface-2);stroke-width:8;} .ring__fill{fill:none;stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset .5s;}
+.ring__text{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.ring__value{font-family:var(--font-display);font-weight:800;font-size:1.4rem;color:var(--ink);} .ring__label{font-size:.7rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em;}
+.ring-card--move .ring__fill{stroke:var(--lime);} .ring-card--exercise .ring__fill{stroke:var(--orange);} .ring-card--stand .ring__fill{stroke:var(--red);}
+.workout-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;}
+.workout-card__media{aspect-ratio:16/9;background:linear-gradient(135deg,var(--surface-2),var(--surface));position:relative;}
+.workout-card__overlay{position:absolute;inset:0;background:linear-gradient(0deg,rgba(15,17,21,.8),transparent);display:flex;align-items:end;padding:var(--space-3);}
+.workout-card__title{font-family:var(--font-display);font-weight:800;font-size:1.3rem;text-transform:uppercase;color:#fff;}
+.workout-card__body{padding:var(--space-3);display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:var(--space-3);align-items:center;}
+.workout-stat__label{font-family:var(--font-mono);font-size:.7rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em;}
+.workout-stat__value{font-family:var(--font-display);font-weight:700;font-size:1.2rem;color:var(--ink);} .workout-stat__value .unit{font-size:.8rem;color:var(--ink-soft);font-weight:400;}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4em;font-family:var(--font-display);font-weight:700;font-size:.85rem;padding:.6em 1.2em;border-radius:var(--radius-sm);border:none;cursor:pointer;text-decoration:none;text-transform:uppercase;letter-spacing:.03em;}
+.btn--primary{background:var(--lime);color:var(--bg);} .btn--primary:hover{background:var(--lime-2);}
+.btn--ghost{background:transparent;color:var(--ink);border:1px solid var(--border);} .btn--ghost:hover{border-color:var(--lime);color:var(--lime);}
+.heart-chart{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-3);margin-bottom:var(--space-3);}
+.heart-chart__header{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-2);}
+.heart-chart__title{font-family:var(--font-display);font-weight:700;font-size:.95rem;text-transform:uppercase;} .heart-chart__current{font-family:var(--font-mono);font-size:1.2rem;color:var(--red);font-weight:600;}
+.heart-chart__svg{width:100%;height:80px;}
+.weekly-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:.4rem;}
+.day-cell{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.5rem;text-align:center;cursor:pointer;}
+.day-cell__label{font-family:var(--font-mono);font-size:.7rem;color:var(--ink-soft);text-transform:uppercase;} .day-cell__value{font-family:var(--font-display);font-weight:700;font-size:.9rem;color:var(--ink);margin-top:.2rem;}
+.day-cell.is-active{background:var(--lime);color:var(--bg);border-color:var(--lime);} .day-cell.is-active .day-cell__label,.day-cell.is-active .day-cell__value{color:var(--bg);}
+.day-cell.is-rest{opacity:.4;}
+.tag{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:.7rem;font-weight:600;padding:.2em .5em;border-radius:4px;text-transform:uppercase;}
+.tag--lime{background:rgba(190,242,100,.15);color:var(--lime);} .tag--orange{background:rgba(251,146,60,.15);color:var(--orange);} .tag--red{background:rgba(248,113,113,.15);color:var(--red);}
+.footer{border-top:1px solid var(--border);padding:var(--space-3);text-align:center;font-size:.78rem;color:var(--ink-soft);}
+@media(max-width:600px){.ring-grid{grid-template-columns:1fr;}.workout-card__body{grid-template-columns:1fr 1fr;}.weekly-grid{grid-template-columns:repeat(4,1fr);}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: PulseFit — フィットネスアプリのデザインシステム。
+  ダーク×ライム×オレンジ。Archivo見出し(800大文字)+Inter本文+JetBrains Mono。
+  主なコンポーネント: .ring-grid(.ring-card 3つの進捗リング SVG), .ring__fill(stroke-dashoffset),
+  .workout-card(16:9メディア+4カラムstat), .heart-chart(心拍グラフSVG), .weekly-grid(.day-cell.is-active/--rest),
+  .btn--primary(ライム背景×ダーク文字), .tag--lime/--orange/--red
+  body は進捗リング+ワークアウトカード+心拍グラフ+週間カレンダーでフィットネスアプリを構築する。 -->
+</body>
+</html>

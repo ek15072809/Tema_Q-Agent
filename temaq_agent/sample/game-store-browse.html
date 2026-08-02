@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GameVault — Digital Game Store Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1B2838;--bg-2:#171A21;--bg-3:#2A475E;--ink:#C7D5E0;--ink-soft:#8F98A0;--blue:#66C0F4;--green:#5BA32B;--line:#2A3F5A;--white:#FFFFFF;--font-display:'Inter',sans-serif;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:3px;--radius-md:6px;--container:1240px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.01em;}
+h1{font-size:clamp(1.6rem,3.2vw,2rem);}h2{font-size:1.1rem;}h3{font-size:.95rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--blue);text-decoration:none;}:focus-visible{outline:2px solid var(--blue);outline-offset:1px;}::selection{background:var(--blue);color:var(--bg);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-3);}.section{padding:var(--space-3) 0;}
+.nav{background:var(--bg-2);padding:0 var(--space-3);display:flex;align-items:center;gap:var(--space-3);height:50px;}.nav__logo{font-weight:800;font-size:1.1rem;color:var(--blue);}.nav__menu{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-size:.82rem;font-weight:600;}.nav__menu a{color:var(--ink);}.nav__search{flex:1;max-width:400px;margin-left:auto;}.nav__search input{width:100%;background:var(--bg-3);border:none;border-radius:var(--radius-sm);padding:.5em .8em;color:var(--ink);font-size:.85rem;outline:none;}.nav__cart{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.3em;font-weight:600;font-size:.82rem;padding:.5em 1.2em;border-radius:var(--radius-sm);border:none;cursor:pointer;background:var(--green);color:#fff;}.btn--blue{background:var(--blue);color:var(--bg);}.btn--secondary{background:var(--bg-3);color:var(--ink);}
+.game-carousel{display:grid;grid-template-columns:2fr 1fr 1fr;gap:.5rem;margin-bottom:var(--space-4);}.carousel-item{background:var(--bg-3);border-radius:var(--radius-md);overflow:hidden;position:relative;cursor:pointer;}.carousel-item--main{grid-row:span 2;}.carousel-item__media{aspect-ratio:3/4;background:linear-gradient(135deg,var(--bg-3),var(--bg-2));}.carousel-item--main .carousel-item__media{aspect-ratio:16/10;}.carousel-item__overlay{position:absolute;bottom:0;left:0;right:0;padding:var(--space-2);background:linear-gradient(0deg,rgba(0,0,0,.8),transparent);}.carousel-item__title{font-weight:700;font-size:.88rem;color:#fff;}.carousel-item__price{font-family:var(--font-mono);font-size:.78rem;color:var(--green);}
+.game-card{background:var(--bg-3);border-radius:var(--radius-md);overflow:hidden;cursor:pointer;transition:transform .15s;}.game-card:hover{transform:translateY(-2px);}.game-card__image{aspect-ratio:3/4;background:linear-gradient(135deg,var(--bg-3),var(--bg-2));}.game-card__body{padding:.5rem;}.game-card__title{font-weight:600;font-size:.82rem;line-height:1.2;margin-bottom:.2rem;}.game-card__price{display:flex;align-items:center;gap:.3rem;}.game-card__price-original{font-size:.72rem;color:var(--ink-soft);text-decoration:line-through;}.game-card__price-current{font-family:var(--font-mono);font-size:.82rem;color:var(--green);font-weight:600;}
+.discount-badge{position:absolute;top:.4em;right:.4em;background:var(--green);color:#fff;font-family:var(--font-mono);font-size:.72rem;font-weight:700;padding:.2em .4em;border-radius:var(--radius-sm);}
+.tag{display:inline-flex;font-family:var(--font-mono);font-size:.68rem;padding:.15em .4em;border-radius:2px;background:var(--bg-2);color:var(--ink-soft);}.tag--sale{background:var(--green);color:#fff;}.tag--new{background:var(--blue);color:var(--bg);}
+.footer{background:var(--bg-2);padding:var(--space-4) 0;font-size:.82rem;color:var(--ink-soft);text-align:center;}
+@media(max-width:900px){.game-carousel{grid-template-columns:1fr;}.carousel-item--main{grid-row:auto;}.nav__menu{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: GameVault — デジタルゲームストアのデザインシステム。Steam風ダークブルー。Inter統一+JetBrains Mono。
+  主なコンポーネント: .nav(ダーク+検索+カート), .game-carousel(2fr 1fr 1fr+--main 16:10),
+  .game-card(3:4画像+title+price-dual), .discount-badge(緑割引率), .tag--sale/--new
+  body はナビ+カルーセル+ゲームカードグリッド+セールバッジでゲームストアを構築する。 -->
+</body>
+</html>

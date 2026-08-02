@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calm Harbor — Mental Health Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Calm Harbor"
+   メンタルヘルスアプリ。穏やかなセージグリーンと
+   ラベンダーを組み合わせた落ち着きのある配色。
+   柔らかな角丸、呼吸エクササイズUI、気分トラッカー、
+   セッション予約など。
+
+   Tokens:
+   --bg        : 背景(淡いセージ)
+   --bg-2      : カード背景
+   --sage      : アクセント(セージグリーン)
+   --lavender  : 副アクセント(ラベンダー)
+   --ink       : 本文
+   --ink-soft  : 副次
+   ============================================================ */
+:root{
+  --bg:#F5F7F2; --bg-2:#FFFFFF; --sage:#7A9B6E; --sage-dim:#E5EDDE; --sage-2:#5C7A52;
+  --lavender:#9B8EC4; --lavender-dim:#EAE5F0; --ink:#2E3B2E; --ink-soft:#6B7A66;
+  --line:#DDE3D8; --white:#FFFFFF; --warm:#F0E6D2;
+  --success:#6B9B4E; --warning:#D4A14E; --danger:#C76B5E;
+  --font-display:'Figtree',sans-serif; --font-body:'Inter',sans-serif;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem;
+  --radius-sm:12px; --radius-md:20px; --radius-lg:32px; --container:900px;
+  --shadow-sm:0 2px 8px rgba(122,155,110,.08);
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:600;letter-spacing:-.01em;}
+h1{font-size:clamp(2rem,4vw,2.8rem);line-height:1.2;} h2{font-size:1.4rem;} h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--sage-2);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--sage);outline-offset:3px;border-radius:8px;} ::selection{background:var(--sage-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}
+.section{padding:var(--space-5) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}
+.nav__logo{font-family:var(--font-display);font-weight:700;font-size:1.2rem;color:var(--sage-2);}
+.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-size:.9rem;} .nav__links a{color:var(--ink-soft);} .nav__links a:hover{color:var(--sage-2);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-display);font-weight:600;font-size:.9rem;padding:.7em 1.6em;border-radius:var(--radius-sm);border:none;cursor:pointer;text-decoration:none;}
+.btn--primary{background:var(--sage);color:#fff;} .btn--primary:hover{background:var(--sage-2);}
+.btn--secondary{background:var(--white);color:var(--ink);border:1px solid var(--line);} .btn--secondary:hover{border-color:var(--sage);}
+.btn--ghost{background:transparent;color:var(--sage-2);}
+.card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);box-shadow:var(--shadow-sm);}
+.breathing-circle{width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,var(--sage-dim),var(--sage));margin:0 auto var(--space-3);display:flex;align-items:center;justify-content:center;color:#fff;font-family:var(--font-display);font-weight:600;font-size:1.1rem;animation:breathe 8s ease-in-out infinite;}
+@keyframes breathe{0%,100%{transform:scale(1);background:radial-gradient(circle,var(--sage-dim),var(--sage));}50%{transform:scale(1.15);background:radial-gradient(circle,var(--sage),var(--sage-2));}}
+.mood-tracker{display:grid;grid-template-columns:repeat(5,1fr);gap:.5rem;margin-bottom:var(--space-3);}
+.mood-option{aspect-ratio:1;background:var(--white);border:2px solid var(--line);border-radius:var(--radius-sm);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:1.8rem;gap:.2rem;transition:all .15s;}
+.mood-option:hover{border-color:var(--sage);transform:translateY(-2px);} .mood-option.is-selected{border-color:var(--sage);background:var(--sage-dim);}
+.mood-option__label{font-size:.7rem;color:var(--ink-soft);font-family:var(--font-display);font-weight:500;}
+.mood-chart{display:flex;align-items:end;gap:.3rem;height:120px;padding:var(--space-2);background:var(--bg);border-radius:var(--radius-sm);}
+.mood-bar{flex:1;background:linear-gradient(0deg,var(--sage),var(--lavender));border-radius:4px 4px 0 0;min-height:8px;transition:height .3s;}
+.mood-bar__label{font-size:.7rem;color:var(--ink-soft);text-align:center;margin-top:.3rem;font-family:var(--font-display);}
+.session-card{display:flex;gap:var(--space-3);padding:var(--space-3);background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);margin-bottom:.5rem;align-items:center;}
+.session-card__avatar{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,var(--sage),var(--lavender));flex:none;}
+.session-card__name{font-family:var(--font-display);font-weight:600;} .session-card__type{font-size:.82rem;color:var(--ink-soft);}
+.session-card__time{font-family:var(--font-body);font-size:.82rem;color:var(--sage-2);margin-left:auto;text-align:right;}
+.resource-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);display:flex;gap:var(--space-2);align-items:start;}
+.resource-card__icon{width:40px;height:40px;border-radius:var(--radius-sm);background:var(--lavender-dim);color:var(--lavender);display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex:none;}
+.resource-card__title{font-family:var(--font-display);font-weight:600;font-size:.95rem;margin-bottom:.2rem;} .resource-card__desc{font-size:.82rem;color:var(--ink-soft);}
+.tag{display:inline-flex;align-items:center;font-size:.75rem;font-weight:600;padding:.2em .6em;border-radius:99px;}
+.tag--sage{background:var(--sage-dim);color:var(--sage-2);} .tag--lavender{background:var(--lavender-dim);color:var(--lavender);}
+.crisis-banner{background:#FFF5F5;border:1px solid var(--danger);border-radius:var(--radius-md);padding:var(--space-3);margin-bottom:var(--space-4);}
+.crisis-banner__title{font-family:var(--font-display);font-weight:600;color:var(--danger);margin-bottom:.3rem;} .crisis-banner__text{font-size:.88rem;color:var(--ink);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;text-align:center;font-size:.82rem;color:var(--ink-soft);}
+@media(max-width:760px){.mood-tracker{grid-template-columns:repeat(5,1fr);gap:.3rem;}.mood-option{font-size:1.4rem;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Calm Harbor — メンタルヘルスアプリのデザインシステム。
+  セージグリーン×ラベンダー×柔らかな角丸。Figtree見出し+Inter本文。
+  主なコンポーネント: .breathing-circle(8s呼吸アニメーション), .mood-tracker(.mood-option.is-selected),
+  .mood-chart(.mood-bar高さで気分可視化), .session-card(アバター+time), .resource-card(.resource-card__icon),
+  .tag--sage/--lavender, .crisis-banner(緊急時バナー)
+  body は呼吸UI+気分トラッカー+セッション予約+リソース+クライシスバナーでメンタルヘルスアプリを構築する。 -->
+</body>
+</html>

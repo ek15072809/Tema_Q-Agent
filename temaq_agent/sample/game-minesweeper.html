@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minesweeper</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Inter',sans-serif;background:#0F1115;color:#F0F0F0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1{font-size:2rem;margin-bottom:.4rem;}.subtitle{color:#8B919E;margin-bottom:1rem;}
+.status{display:flex;gap:2rem;margin-bottom:1rem;font-family:'JetBrains Mono',monospace;}.status strong{font-size:1.4rem;display:block;color:#FFB454;}.status span{font-size:.72rem;color:#8B919E;text-transform:uppercase;}
+.grid{display:grid;grid-template-columns:repeat(10,32px);grid-template-rows:repeat(10,32px);gap:2px;background:#2D333B;padding:2px;border-radius:6px;}
+.cell{background:#1A1D24;border:none;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:3px;}.cell:hover{background:#232830;}.cell.revealed{background:#0F1115;cursor:default;}.cell.mine{background:#F87171;color:#fff;}.cell.flagged{color:#FFB454;}.cell[data-n="1"]{color:#6C63FF;}.cell[data-n="2"]{color:#4ADE80;}.cell[data-n="3"]{color:#F87171;}.cell[data-n="4"]{color:#FFB454;}.cell[data-n="5"]{color:#EC4899;}
+.btn{background:#6C63FF;color:#fff;border:none;padding:.6em 1.4em;border-radius:6px;font-weight:600;cursor:pointer;font-family:inherit;font-size:.9rem;margin-top:1rem;}
+.hint{font-size:.82rem;color:#8B919E;margin-top:.8rem;}
+</style>
+</head>
+<body>
+<h1>Minesweeper</h1><p class="subtitle">Click to reveal. Right-click to flag. Find all 10 mines.</p>
+<div class="status"><div><strong id="mines">10</strong><span>Mines left</span></div><div><strong id="time">0:00</strong><span>Time</span></div></div>
+<div class="grid" id="grid"></div>
+<button class="btn" id="reset">New Game</button>
+<p class="hint">Left click: reveal - Right click: flag</p>
+<script>
+const SIZE=10,MINES=10;let board,revealed,flagged,gameOver,startTime,timerInterval;
+function init(){board=Array(SIZE).fill().map(()=>Array(SIZE).fill(0));revealed=Array(SIZE).fill().map(()=>Array(SIZE).fill(false));flagged=Array(SIZE).fill().map(()=>Array(SIZE).fill(false));gameOver=false;
+let placed=0;while(placed<MINES){const r=Math.floor(Math.random()*SIZE),c=Math.floor(Math.random()*SIZE);if(board[r][c]!==-1){board[r][c]=-1;placed++;}}
+for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){if(board[r][c]===-1)continue;let n=0;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const nr=r+dr,nc=c+dc;if(nr>=0&&nr<SIZE&&nc>=0&&nc<SIZE&&board[nr][nc]===-1)n++;}board[r][c]=n;}
+if(timerInterval)clearInterval(timerInterval);startTime=Date.now();timerInterval=setInterval(updateTime,1000);document.getElementById('mines').textContent=MINES;render();}
+function updateTime(){const t=Math.floor((Date.now()-startTime)/1000);document.getElementById('time').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
+function render(){const g=document.getElementById('grid');g.innerHTML='';for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const cell=document.createElement('button');cell.className='cell';
+if(revealed[r][c]){cell.classList.add('revealed');if(board[r][c]===-1){cell.classList.add('mine');cell.textContent='*';}else if(board[r][c]>0){cell.textContent=board[r][c];cell.dataset.n=board[r][c];}}
+else if(flagged[r][c]){cell.classList.add('flagged');cell.textContent='F';}
+cell.addEventListener('click',e=>{e.preventDefault();reveal(r,c);});cell.addEventListener('contextmenu',e=>{e.preventDefault();flag(r,c);});g.appendChild(cell);}}
+function reveal(r,c){if(gameOver||revealed[r][c]||flagged[r][c])return;revealed[r][c]=true;
+if(board[r][c]===-1){gameOver=true;clearInterval(timerInterval);for(let i=0;i<SIZE;i++)for(let j=0;j<SIZE;j++)if(board[i][j]===-1)revealed[i][j]=true;render();setTimeout(()=>alert('Boom! Game over.'),100);return;}
+if(board[r][c]===0){for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const nr=r+dr,nc=c+dc;if(nr>=0&&nr<SIZE&&nc>=0&&nc<SIZE&&!revealed[nr][nc])reveal(nr,nc);}}
+render();checkWin();}
+function flag(r,c){if(gameOver||revealed[r][c])return;flagged[r][c]=!flagged[r][c];const count=flagged.flat().filter(Boolean).length;document.getElementById('mines').textContent=MINES-count;render();}
+function checkWin(){let unrevealed=0;for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)if(!revealed[r][c])unrevealed++;if(unrevealed===MINES){gameOver=true;clearInterval(timerInterval);setTimeout(()=>alert('You won!'),100);}}
+document.getElementById('reset').addEventListener('click',init);init();
+</script>
+</body>
+</html>
