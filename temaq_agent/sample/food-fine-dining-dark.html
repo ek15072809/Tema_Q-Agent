@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ember Steakhouse — Fine Dining Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1A0F08;--bg-2:#241510;--ink:#F5E6D3;--ink-soft:#9C8B7A;--gold:#C9A24B;--gold-dim:#3D2E14;--wine:#7C2D3A;--line:#3D2E1F;--font-display:'Playfair Display',serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6rem;--container:1000px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-weight:300;font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:500;letter-spacing:.01em;}
+h1{font-size:clamp(2.4rem,5vw,3.8rem);line-height:1.1;}h1 em{font-style:italic;color:var(--gold);}h2{font-size:1.8rem;}h3{font-size:1.2rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);font-weight:300;}
+.eyebrow{font-family:var(--font-body);font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);margin-bottom:var(--space-2);display:block;}
+a{color:var(--gold);text-decoration:none;}:focus-visible{outline:1px solid var(--gold);outline-offset:4px;}::selection{background:var(--gold);color:var(--bg);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-6) 0;}.section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}.nav__logo{font-family:var(--font-display);font-size:1.3rem;letter-spacing:.08em;}.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.78rem;letter-spacing:.15em;text-transform:uppercase;}.nav__links a{color:var(--ink-soft);}
+.btn{display:inline-flex;align-items:center;gap:.6em;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;padding:1em 2em;border:1px solid var(--gold);color:var(--gold);cursor:pointer;background:transparent;}.btn--primary{background:var(--gold);color:var(--bg);}.btn--primary:hover{background:transparent;color:var(--gold);}
+.menu-item{display:grid;grid-template-columns:1fr auto;gap:var(--space-3);padding:var(--space-2) 0;border-bottom:1px dotted var(--line);}
+.menu-item__name{font-family:var(--font-display);font-size:1.15rem;font-weight:500;color:var(--ink);}.menu-item__desc{font-size:.85rem;color:var(--ink-soft);margin-top:.2rem;}
+.menu-item__price{font-family:var(--font-display);font-size:1.2rem;color:var(--gold);}
+.menu-item__tag{display:inline-block;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--wine);margin-left:.5rem;}
+.tag{display:inline-block;font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;padding:.3em .6em;border:1px solid var(--gold-dim);color:var(--gold);}
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.72rem;letter-spacing:.05em;color:var(--ink-soft);text-align:center;}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Ember Steakhouse — 高級レストランのデザインシステム。ダークブラウン×ゴールド×ワイン。Playfair Display+Inter。
+  主なコンポーネント: .nav(大文字リンク), .menu-item(name+desc+price+tag点線区切り), .tag(ゴールド縁), .btn(大文字金線)
+  body はヒーロー+メニューリスト(点線リーダー)+予約CTAでレストランサイトを構築する。 -->
+</body>
+</html>

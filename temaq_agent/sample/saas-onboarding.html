@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Greetly — Onboarding Flow Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Greetly"
+   オンボーディングフロー。親しみやすい丸みのあるラウンド書体。
+   パステルカラーで圧を下げ、ステップインジケータ、
+   大きなフォーム入力、プログレステックな要素。
+   新規ユーザー登録やセットアップウィザード向け。
+
+   Tokens:
+   --bg        : 背景(淡いラベンダー)
+   --bg-2      : カード背景
+   --ink       : 本文
+   --ink-soft  : 副次
+   --coral     : アクセント(コーラル)
+   --mint      : 副アクセント(成功)
+   ============================================================ */
+:root{
+  --bg:#F8F5FC; --bg-2:#FFFFFF; --ink:#2D1B4E; --ink-soft:#7B6B9E;
+  --coral:#FF6B6B; --coral-dim:#FFE4E4; --mint:#4ECDC4; --mint-dim:#D4F5F2;
+  --violet:#7C6FFF; --violet-dim:#E7E4FF; --amber:#FFB84D;
+  --line:#E8E0F0; --success:#22C55E; --warning:#F59E0B; --danger:#EF4444;
+  --font-display:'Nunito',sans-serif; --font-body:'Inter',sans-serif;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem;
+  --radius-sm:10px; --radius-md:18px; --radius-lg:28px; --container:680px;
+  --shadow-sm:0 2px 8px rgba(45,27,78,.06); --shadow-md:0 12px 32px rgba(45,27,78,.1);
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:var(--space-4);}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-2);font-weight:800;letter-spacing:-.015em;}
+h1{font-size:1.8rem;line-height:1.2;} h2{font-size:1.3rem;} h3{font-size:1.05rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--coral);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:3px solid var(--violet);outline-offset:2px;border-radius:8px;} ::selection{background:var(--violet-dim);}
+.card{background:var(--bg-2);border-radius:var(--radius-lg);padding:var(--space-5);box-shadow:var(--shadow-md);width:100%;max-width:var(--container);}
+.step-indicator{display:flex;align-items:center;justify-content:center;gap:.5rem;margin-bottom:var(--space-4);}
+.step-indicator__dot{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;font-size:.85rem;background:var(--bg);color:var(--ink-soft);border:2px solid var(--line);transition:all .2s;}
+.step-indicator__dot.is-active{background:var(--coral);color:#fff;border-color:var(--coral);transform:scale(1.1);}
+.step-indicator__dot.is-done{background:var(--mint);color:#fff;border-color:var(--mint);}
+.step-indicator__line{width:32px;height:2px;background:var(--line);} .step-indicator__line.is-done{background:var(--mint);}
+.welcome-icon{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--coral),var(--violet));margin:0 auto var(--space-3);display:flex;align-items:center;justify-content:center;font-size:2rem;}
+.form-group{margin-bottom:var(--space-3);}
+label{display:block;font-family:var(--font-display);font-weight:700;font-size:.88rem;color:var(--ink);margin-bottom:.4rem;}
+input[type="text"],input[type="email"],input[type="password"],select{width:100%;font-family:var(--font-body);font-size:1rem;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:var(--radius-sm);padding:.8em 1em;transition:border-color .15s,background .15s;}
+input:focus,select:focus{outline:none;border-color:var(--violet);background:#fff;}
+input::placeholder{color:var(--ink-soft);}
+.input-with-icon{position:relative;} .input-with-icon input{padding-left:2.8em;} .input-with-icon__icon{position:absolute;left:1em;top:50%;transform:translateY(-50%);color:var(--ink-soft);font-size:1.1rem;}
+.choice-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem;margin-bottom:var(--space-3);}
+.choice{padding:var(--space-2);background:var(--bg);border:2px solid var(--line);border-radius:var(--radius-sm);cursor:pointer;text-align:center;transition:all .15s;}
+.choice:hover{border-color:var(--violet);background:#fff;} .choice.is-selected{border-color:var(--coral);background:var(--coral-dim);}
+.choice__icon{font-size:1.8rem;margin-bottom:.3rem;} .choice__label{font-family:var(--font-display);font-weight:700;font-size:.88rem;color:var(--ink);}
+.choice__desc{font-size:.78rem;color:var(--ink-soft);margin-top:.2rem;}
+.avatar-picker{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3);}
+.avatar-preview{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--coral));display:flex;align-items:center;justify-content:center;color:#fff;font-family:var(--font-display);font-size:1.8rem;font-weight:800;}
+.avatar-options{display:flex;gap:.4rem;flex-wrap:wrap;}
+.avatar-option{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);cursor:pointer;} .avatar-option.is-selected{border-color:var(--ink);transform:scale(1.1);}
+.checkbox-row{display:flex;align-items:flex-start;gap:.6rem;padding:.6rem 0;cursor:pointer;}
+.checkbox-row input[type="checkbox"]{width:20px;height:20px;accent-color:var(--coral);margin-top:.1rem;flex:none;}
+.checkbox-row__text{font-size:.88rem;color:var(--ink-soft);} .checkbox-row__text strong{color:var(--ink);}
+.btn{display:flex;align-items:center;justify-content:center;gap:.4em;font-family:var(--font-display);font-weight:700;font-size:.95rem;padding:.8em 1.6em;border-radius:var(--radius-sm);border:2px solid transparent;cursor:pointer;width:100%;transition:transform .1s;}
+.btn--primary{background:var(--coral);color:#fff;box-shadow:0 4px 0 #E55555;} .btn--primary:hover{background:#FF5252;} .btn--primary:active{transform:translateY(2px);box-shadow:0 2px 0 #E55555;}
+.btn--secondary{background:#fff;color:var(--ink);border-color:var(--line);} .btn--secondary:hover{border-color:var(--violet);color:var(--violet);}
+.btn--ghost{background:transparent;color:var(--ink-soft);} .btn--ghost:hover{color:var(--ink);}
+.btn-row{display:flex;gap:.6rem;} .btn-row .btn{flex:1;}
+.progress-bar{height:6px;background:var(--bg);border-radius:99px;overflow:hidden;margin-bottom:var(--space-3);}
+.progress-bar__fill{height:100%;background:linear-gradient(90deg,var(--coral),var(--violet));border-radius:99px;transition:width .4s;}
+.tip{background:var(--mint-dim);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3);font-size:.85rem;color:var(--ink);margin-bottom:var(--space-3);}
+.tip strong{color:var(--mint);}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Greetly — オンボーディングフローのデザインシステム。
+  パステルラベンダー+コーラル×親しみ丸み。Nunito見出し(800)+Inter本文。
+  主なコンポーネント: .card(中央配置), .step-indicator(.step-indicator__dot.is-active/.is-done+__line),
+  .welcome-icon(グラデーション円), .form-group(label+input), .input-with-icon,
+  .choice-grid(.choice.is-selected+.choice__icon), .avatar-picker(.avatar-preview+.avatar-option),
+  .checkbox-row(カスタムチェック), .btn--primary(4px box-shadow押し込み), .progress-bar, .tip
+  body はcard内にステップインジケータ+フォーム+ボタンを配置してウィザードを構築する。 -->
+</body>
+</html>

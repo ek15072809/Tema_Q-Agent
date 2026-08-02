@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Server Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0F1115;--surface:#1A1D24;--ink:#F0F0F0;--ink-soft:#8B919E;--green:#4ADE80;--red:#F87171;--amber:#FBBF24;--line:#2D333B;--font-mono:'JetBrains Mono',monospace;--font-body:'Inter',sans-serif;--radius:8px;}
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-size:13px;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.container{max-width:1100px;margin:0 auto;padding:1.5rem;}h1{font-family:var(--font-mono);font-size:1.1rem;margin-bottom:1.5rem;}
+.nodes{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem;}.node{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;}.node__header{display:flex;justify-content:space-between;margin-bottom:.5rem;}.node__name{font-family:var(--font-mono);font-weight:700;}.node__status{font-family:var(--font-mono);font-size:.72rem;padding:.2em .4em;border-radius:3px;}.node__status--ok{background:rgba(74,222,128,.15);color:var(--green);}.node__status--warn{background:rgba(251,191,36,.15);color:var(--amber);}.node__status--down{background:rgba(248,113,113,.15);color:var(--red);}
+.meter{height:4px;background:var(--bg);border-radius:99px;overflow:hidden;margin:.3rem 0;}.meter__fill{height:100%;border-radius:99px;}.meter__fill--green{background:var(--green);}.meter__fill--amber{background:var(--amber);}.meter__fill--red{background:var(--red);}
+.metric-row{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:.75rem;color:var(--ink-soft);margin:.3rem 0;}
+.log{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1rem;font-family:var(--font-mono);font-size:.78rem;line-height:1.8;max-height:300px;overflow-y:auto;}.log__line{color:var(--ink-soft);}.log__time{color:var(--ink-soft);opacity:.6;}.log__level--info{color:var(--green);}.log__level--warn{color:var(--amber);}.log__level--error{color:var(--red);}
+@media(max-width:760px){.nodes{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>server-monitor :: 12 nodes / 4 regions</h1>
+  <div class="nodes">
+    <div class="node"><div class="node__header"><span class="node__name">node-01</span><span class="node__status node__status--ok">OK</span></div><div class="metric-row"><span>CPU</span><span>42%</span></div><div class="meter"><div class="meter__fill meter__fill--green" style="width:42%;"></div></div><div class="metric-row"><span>MEM</span><span>68%</span></div><div class="meter"><div class="meter__fill meter__fill--amber" style="width:68%;"></div></div><div class="metric-row"><span>us-east-1</span><span>34ms</span></div></div>
+    <div class="node"><div class="node__header"><span class="node__name">node-02</span><span class="node__status node__status--ok">OK</span></div><div class="metric-row"><span>CPU</span><span>38%</span></div><div class="meter"><div class="meter__fill meter__fill--green" style="width:38%;"></div></div><div class="metric-row"><span>MEM</span><span>52%</span></div><div class="meter"><div class="meter__fill meter__fill--green" style="width:52%;"></div></div><div class="metric-row"><span>us-east-1</span><span>28ms</span></div></div>
+    <div class="node"><div class="node__header"><span class="node__name">node-03</span><span class="node__status node__status--warn">WARN</span></div><div class="metric-row"><span>CPU</span><span>91%</span></div><div class="meter"><div class="meter__fill meter__fill--red" style="width:91%;"></div></div><div class="metric-row"><span>MEM</span><span>84%</span></div><div class="meter"><div class="meter__fill meter__fill--red" style="width:84%;"></div></div><div class="metric-row"><span>ap-ne-1</span><span>412ms</span></div></div>
+  </div>
+  <div class="log">
+    <div class="log__line"><span class="log__time">10:42:01</span> <span class="log__level log__level--info">INFO</span> node-01 health check passed</div>
+    <div class="log__line"><span class="log__time">10:42:03</span> <span class="log__level log__level--warn">WARN</span> node-03 CPU usage above 90% threshold</div>
+    <div class="log__line"><span class="log__time">10:42:05</span> <span class="log__level log__level--info">INFO</span> auto-scaler evaluating node-03</div>
+    <div class="log__line"><span class="log__time">10:42:08</span> <span class="log__level log__level--error">ERROR</span> node-03 request timeout (504)</div>
+    <div class="log__line"><span class="log__time">10:42:10</span> <span class="log__level log__level--info">INFO</span> traffic rerouted to node-04</div>
+  </div>
+</div>
+<script>
+setInterval(()=>{document.querySelectorAll('.node').forEach(n=>{const meters=n.querySelectorAll('.meter__fill');meters.forEach(m=>{const w=parseFloat(m.style.width)+Math.floor(Math.random()*6-3);m.style.width=Math.max(10,Math.min(95,w))+'%';});});},2000);
+</script>
+</body>
+</html>

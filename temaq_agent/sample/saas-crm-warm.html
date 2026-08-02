@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Helia CRM — Warm Enterprise Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Helia CRM"
+   顧客管理プラットフォーム。温かみのあるアーストーンを採用し、
+   エンタープライズソフトウェアにありがちな冷たさを回避。
+   テラコッタをアクセントに、サンドベージュの背景で柔らかさを演出。
+   テーブル密度、パイプラインカラム、コンタクトカードなどCRM特有のUI。
+
+   Tokens:
+   --sand      : 背景ベース
+   --sand-2    : セクション背景
+   --terra     : アクセント(テラコッタ)
+   --terra-dim : 薄いテラコッタ
+   --ink       : 本文
+   --ink-soft  : 副次
+   --line      : 罫線
+   ============================================================ */
+:root{
+  --sand:#FAF6F0; --sand-2:#F0E8DC; --terra:#C15B3C; --terra-dim:#F5E1D8;
+  --ink:#2A1F14; --ink-soft:#73624A; --line:#E0D4C0; --white:#FFFFFF;
+  --success:#5B8C3F; --warning:#D4943C; --danger:#B8442F;
+  --font-display:'Sora',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'JetBrains Mono',monospace;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem; --space-6:6rem;
+  --radius-sm:8px; --radius-md:14px; --radius-lg:22px; --container:1200px;
+  --shadow-sm:0 2px 8px rgba(42,31,20,.06);
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--sand);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:600;letter-spacing:-.01em;}
+h1{font-size:clamp(2rem,4vw,3rem);line-height:1.15;} h1 .accent{color:var(--terra);}
+h2{font-size:clamp(1.5rem,2.6vw,2rem);line-height:1.25;} h3{font-size:1.15rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+.eyebrow{display:inline-flex;align-items:center;gap:.5em;font-family:var(--font-mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--terra);background:var(--terra-dim);padding:.4em 1em;border-radius:6px;margin-bottom:var(--space-3);}
+a{color:var(--terra);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--terra);outline-offset:2px;border-radius:4px;} ::selection{background:var(--terra-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);} .section{padding:var(--space-6) 0;} .section--alt{background:var(--sand-2);}
+.app-layout{display:grid;grid-template-columns:240px 1fr;min-height:100vh;}
+.sidebar{background:var(--white);border-right:1px solid var(--line);padding:var(--space-3);display:flex;flex-direction:column;gap:.3rem;}
+.sidebar__brand{font-family:var(--font-display);font-weight:700;font-size:1.1rem;padding:.5rem var(--space-2) var(--space-3);}
+.sidebar__item{display:flex;align-items:center;gap:.8em;padding:.6em .8em;border-radius:var(--radius-sm);color:var(--ink);text-decoration:none;font-size:.9rem;cursor:pointer;}
+.sidebar__item:hover{background:var(--sand-2);} .sidebar__item.is-active{background:var(--terra-dim);color:var(--terra);font-weight:600;}
+.sidebar__icon{width:18px;text-align:center;color:var(--ink-soft);}
+.sidebar__section{font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);padding:var(--space-3) .8rem .3rem;font-weight:600;letter-spacing:.05em;}
+.main{padding:var(--space-4);overflow-x:hidden;}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-4);gap:1rem;flex-wrap:wrap;}
+.topbar__search{flex:1;max-width:400px;background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);padding:.5em 1em;display:flex;align-items:center;gap:.4em;}
+.topbar__search input{flex:1;background:transparent;border:none;outline:none;color:var(--ink);font-family:inherit;}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.88rem;padding:.55em 1.2em;border-radius:var(--radius-sm);border:1px solid transparent;cursor:pointer;text-decoration:none;}
+.btn--primary{background:var(--terra);color:#fff;} .btn--primary:hover{background:#A84A2E;}
+.btn--secondary{background:var(--white);color:var(--ink);border-color:var(--line);} .btn--secondary:hover{border-color:var(--terra);color:var(--terra);}
+.btn--ghost{background:transparent;color:var(--terra);padding:.55em .3em;}
+.card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);box-shadow:var(--shadow-sm);}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-3);margin-bottom:var(--space-4);}
+.kpi__card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);}
+.kpi__label{font-family:var(--font-mono);font-size:.72rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;}
+.kpi__value{font-family:var(--font-display);font-size:1.6rem;font-weight:700;color:var(--ink);margin-top:.2rem;}
+.kpi__delta{font-size:.8rem;color:var(--success);margin-top:.2rem;} .kpi__delta.down{color:var(--danger);}
+.pipeline{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-3);}
+.pipeline__col{background:var(--sand-2);border-radius:var(--radius-md);padding:var(--space-2);min-height:400px;}
+.pipeline__col-header{display:flex;justify-content:space-between;align-items:center;padding:.4em .5em;margin-bottom:.5rem;font-size:.85rem;font-weight:600;color:var(--ink);}
+.pipeline__col-count{background:var(--white);border:1px solid var(--line);border-radius:99px;padding:.1em .5em;font-size:.72rem;color:var(--ink-soft);}
+.deal-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);padding:.8rem;margin-bottom:.5rem;cursor:pointer;transition:border-color .15s;}
+.deal-card:hover{border-color:var(--terra);} .deal-card__name{font-weight:600;font-size:.88rem;margin-bottom:.2rem;}
+.deal-card__company{font-size:.8rem;color:var(--ink-soft);margin-bottom:.4rem;} .deal-card__value{font-family:var(--font-mono);font-size:.85rem;color:var(--terra);font-weight:600;}
+.contact-card{display:flex;align-items:center;gap:.8rem;padding:var(--space-2) 0;border-bottom:1px solid var(--line);}
+.contact-card__avatar{width:40px;height:40px;border-radius:50%;background:var(--sand-2);flex:none;}
+.contact-card__name{font-weight:600;font-size:.9rem;} .contact-card__meta{font-size:.78rem;color:var(--ink-soft);}
+table{width:100%;border-collapse:collapse;font-size:.88rem;} th,td{text-align:left;padding:.7em 1em;border-bottom:1px solid var(--line);}
+th{font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);letter-spacing:.04em;} tr:hover td{background:var(--sand-2);}
+.tag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:600;padding:.2em .6em;border-radius:4px;background:var(--sand-2);color:var(--ink-soft);}
+.tag--terra{background:var(--terra-dim);color:var(--terra);} .tag--success{background:#E8F0E0;color:var(--success);} .tag--warning{background:#FAF0DC;color:var(--warning);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;font-size:.82rem;color:var(--ink-soft);text-align:center;}
+@media(max-width:900px){.app-layout{grid-template-columns:1fr;}.sidebar{display:none;}.kpi{grid-template-columns:repeat(2,1fr);}.pipeline{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Helia CRM — 温かみのあるアーストーンCRMデザインシステム。
+  テラコッタアクセント×サンドベージュ背景。Sora見出し+Inter本文+JetBrains Mono。
+  主なコンポーネント: .app-layout(.sidebar+.main), .sidebar(.sidebar__item.is-active),
+  .topbar(.topbar__search), .kpi(.kpi__card), .pipeline(.pipeline__col+.deal-card),
+  .contact-card(.contact-card__avatar), table(tr:hover), .tag--terra/--success/--warning
+  body はサイドバー+メインエリアの2カラムでCRM管理画面を構築する。 -->
+</body>
+</html>

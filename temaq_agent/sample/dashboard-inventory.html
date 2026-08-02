@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F8F9FA;--surface:#FFF;--ink:#1A1A2E;--ink-soft:#6B6B80;--accent:#F97316;--green:#16A34A;--red:#DC2626;--amber:#D97706;--line:#E5E7EB;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--radius:8px;}
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-size:14px;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.container{max-width:1100px;margin:0 auto;padding:1.5rem;}h1{font-size:1.3rem;margin-bottom:1.5rem;}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.5rem;}.metric{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.2rem;}.metric__label{font-family:var(--font-mono);font-size:.7rem;color:var(--ink-soft);text-transform:uppercase;}.metric__value{font-family:var(--font-mono);font-size:1.5rem;font-weight:700;margin:.3rem 0;}.metric__delta{font-size:.82rem;}.up{color:var(--green);}.down{color:var(--red);}
+.table-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}table{width:100%;border-collapse:collapse;}th{text-align:left;padding:.7em 1em;font-family:var(--font-mono);font-size:.7rem;text-transform:uppercase;color:var(--ink-soft);background:var(--bg);border-bottom:1px solid var(--line);}td{padding:.8em 1em;border-bottom:1px solid var(--line);}tr:hover td{background:var(--bg);}
+.status{display:inline-block;padding:.2em .5em;border-radius:4px;font-size:.72rem;font-weight:600;}.status--in{background:#D1FAE5;color:var(--green);}.status--low{background:#FEF3C7;color:var(--amber);}.status--out{background:#FEE2E2;color:var(--red);}
+.btn{background:var(--accent);color:#fff;border:none;padding:.5em 1.2em;border-radius:6px;font-weight:600;cursor:pointer;float:right;}
+@media(max-width:760px){.metrics{grid-template-columns:1fr 1fr;}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Inventory <button class="btn">+ Add Item</button></h1>
+  <div class="metrics">
+    <div class="metric"><div class="metric__label">Total Units</div><div class="metric__value">4,820</div><div class="metric__delta down">-3%</div></div>
+    <div class="metric"><div class="metric__label">SKUs</div><div class="metric__value">8</div></div>
+    <div class="metric"><div class="metric__label">Low Stock</div><div class="metric__value">3</div><div class="metric__delta down">+1</div></div>
+    <div class="metric"><div class="metric__label">Value</div><div class="metric__value">$48,210</div><div class="metric__delta down">-2%</div></div>
+  </div>
+  <div class="table-card"><table><thead><tr><th>SKU</th><th>Name</th><th>Quantity</th><th>Status</th><th>Value</th></tr></thead><tbody>
+    <tr><td>SKU-001</td><td>Widget A</td><td>842</td><td><span class="status status--in">In Stock</span></td><td>$8,420</td></tr>
+    <tr><td>SKU-002</td><td>Widget B</td><td>12</td><td><span class="status status--low">Low</span></td><td>$240</td></tr>
+    <tr><td>SKU-003</td><td>Gadget C</td><td>1,240</td><td><span class="status status--in">In Stock</span></td><td>$24,800</td></tr>
+    <tr><td>SKU-004</td><td>Gadget D</td><td>3</td><td><span class="status status--out">Critical</span></td><td>$90</td></tr>
+    <tr><td>SKU-005</td><td>Tools E</td><td>482</td><td><span class="status status--in">In Stock</span></td><td>$9,640</td></tr>
+  </tbody></table></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sejour — Boutique Hotel Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F9F6F1;--bg-2:#EDE7DB;--ink:#2A2520;--ink-soft:#6B6258;--bronze:#8B7355;--bronze-dim:#E0D5C8;--line:#D8CFC0;--white:#FFFFFF;--font-display:'Cormorant Garamond',serif;--font-body:'Jost',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6rem;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-weight:300;font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:500;letter-spacing:.01em;}
+h1{font-size:clamp(2.6rem,5vw,4rem);line-height:1.05;}h1 em{font-style:italic;color:var(--bronze);}h2{font-size:1.8rem;}h3{font-size:1.2rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);font-weight:300;}
+.eyebrow{font-size:.72rem;letter-spacing:.25em;text-transform:uppercase;color:var(--bronze);margin-bottom:var(--space-2);display:block;}
+a{color:var(--bronze);text-decoration:none;}:focus-visible{outline:1px solid var(--bronze);outline-offset:3px;}::selection{background:var(--bronze-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-6) 0;}.section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}.nav__logo{font-family:var(--font-display);font-size:1.5rem;font-weight:500;letter-spacing:.08em;}.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;}.nav__links a{color:var(--ink-soft);}
+.btn{display:inline-flex;align-items:center;gap:.5em;font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;padding:.9em 2em;border:1px solid var(--bronze);color:var(--bronze);cursor:pointer;background:transparent;}.btn--primary{background:var(--bronze);color:#fff;}.btn--primary:hover{background:transparent;color:var(--bronze);}
+.room-card{background:var(--white);border:1px solid var(--line);overflow:hidden;}.room-card__image{aspect-ratio:4/3;background:linear-gradient(135deg,var(--bg-2),var(--white));}.room-card__body{padding:var(--space-3);}.room-card__name{font-family:var(--font-display);font-size:1.3rem;font-weight:500;}.room-card__price{font-family:var(--font-display);font-size:1.2rem;color:var(--bronze);}
+.amenity-list{display:flex;flex-wrap:wrap;gap:.4rem;}.amenity{font-size:.78rem;padding:.3em .8em;border:1px solid var(--line);border-radius:2px;color:var(--ink-soft);}
+.booking-form{background:var(--white);border:1px solid var(--line);padding:var(--space-4);}.booking-form label{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-soft);margin-bottom:.3rem;}.booking-form input,.booking-form select{width:100%;background:transparent;border:1px solid var(--line);padding:.6em;font-family:inherit;font-size:.9rem;}
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.82rem;color:var(--ink-soft);}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Sejour — ブティックホテルのデザインシステム。ブロンズ×クリーム。Cormorant Garamond+Jost細身。
+  主なコンポーネント: .room-card(4:3+name+price), .amenity-list(.amenity縁のみ), .booking-form(下線入力)
+  body はヒーロー+部屋カード+アメニティ+予約フォームでホテルサイトを構築する。 -->
+</body>
+</html>

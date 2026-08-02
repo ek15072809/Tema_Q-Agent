@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Open Books — Education Charity Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FBF8F4;--bg-2:#F0EBE0;--ink:#2A1F14;--ink-soft:#6B5D4A;--navy:#1E3A5F;--navy-soft:#D8E0EC;--gold:#D4A554;--line:#E0D8C8;--white:#FFFFFF;--font-display:'Lora',serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--space-6:6rem;--radius-sm:4px;--radius-md:12px;--radius-lg:20px;--container:1080px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--navy);margin:0 0 var(--space-3);font-weight:600;}
+h1{font-size:clamp(2.2rem,4.4vw,3rem);line-height:1.2;}h1 em{font-style:italic;color:var(--gold);}h2{font-size:1.5rem;}h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--navy);text-decoration:none;}:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}::selection{background:var(--navy-soft);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-6) 0;}.section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}.nav__logo{font-family:var(--font-display);font-weight:600;font-size:1.3rem;}.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-size:.88rem;}.nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-weight:600;font-size:.9rem;padding:.7em 1.6em;border-radius:var(--radius-sm);border:none;cursor:pointer;background:var(--navy);color:#fff;}.btn--gold{background:var(--gold);color:var(--ink);}.btn--secondary{background:transparent;color:var(--navy);border:1px solid var(--navy);}
+.stat__value{font-family:var(--font-display);font-size:2.2rem;font-weight:700;color:var(--gold);}.stat__label{font-size:.85rem;color:var(--ink-soft);}
+.card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);}
+.program-card{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-3);background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);}.program-card__icon{width:48px;height:48px;border-radius:50%;background:var(--navy-soft);color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex:none;}.program-card__title{font-family:var(--font-display);font-weight:600;font-size:1.05rem;}.program-card__desc{font-size:.85rem;color:var(--ink-soft);}
+.donation-tier{background:var(--white);border:2px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);text-align:center;cursor:pointer;transition:border-color .15s;}.donation-tier:hover{border-color:var(--gold);}.donation-tier--featured{border-color:var(--gold);background:var(--bg-2);}.donation-tier__amount{font-family:var(--font-display);font-size:2rem;font-weight:700;color:var(--navy);}.donation-tier__desc{font-size:.85rem;color:var(--ink-soft);margin-top:.3rem;}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:.25em .6em;border-radius:99px;background:var(--navy-soft);color:var(--navy);}
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.85rem;color:var(--ink-soft);text-align:center;}
+@media(max-width:760px){.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Open Books — 教育支援NPOのデザインシステム。ネイビー×ゴールド×クリーム。Loraセリフ+Inter。
+  主なコンポーネント: .program-card(円icon+title+desc), .donation-tier(--featured金額選択), .stat, .tag
+  body はヒーロー+統計+プログラム+寄付ティアで教育NPOサイトを構築する。 -->
+</body>
+</html>

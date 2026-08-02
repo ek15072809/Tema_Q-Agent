@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Support Tickets</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F8F9FA;--surface:#FFF;--ink:#1A1A2E;--ink-soft:#6B6B80;--accent:#7C3AED;--green:#16A34A;--red:#DC2626;--amber:#D97706;--blue:#2563EB;--line:#E5E7EB;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--radius:10px;}
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-size:14px;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.container{max-width:1000px;margin:0 auto;padding:1.5rem;}h1{font-size:1.3rem;margin-bottom:1.5rem;}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.5rem;}.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.2rem;}.stat__label{font-family:var(--font-mono);font-size:.7rem;color:var(--ink-soft);text-transform:uppercase;}.stat__value{font-family:var(--font-mono);font-size:1.6rem;font-weight:700;margin:.3rem 0;}.stat__value.urgent{color:var(--red);}.stat__value.open{color:var(--blue);}.stat__value.resolved{color:var(--green);}
+.tickets{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}table{width:100%;border-collapse:collapse;}th{text-align:left;padding:.7em 1em;font-family:var(--font-mono);font-size:.7rem;text-transform:uppercase;color:var(--ink-soft);background:var(--bg);}td{padding:.8em 1em;border-bottom:1px solid var(--line);}tr:hover td{background:var(--bg);}
+.priority{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:.4rem;vertical-align:middle;}.priority--urgent{background:var(--red);}.priority--high{background:var(--amber);}.priority--normal{background:var(--blue);}.priority--low{background:var(--ink-soft);}
+.status{display:inline-block;padding:.2em .5em;border-radius:4px;font-size:.72rem;font-weight:600;}.status--open{background:#DBEAFE;color:var(--blue);}.status--pending{background:#FEF3C7;color:var(--amber);}.status--resolved{background:#D1FAE5;color:var(--green);}
+@media(max-width:760px){.stats{grid-template-columns:1fr 1fr;}table{font-size:.8rem;}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Support Dashboard</h1>
+  <div class="stats">
+    <div class="stat"><div class="stat__label">Open</div><div class="stat__value open">23</div></div>
+    <div class="stat"><div class="stat__label">Urgent</div><div class="stat__value urgent">4</div></div>
+    <div class="stat"><div class="stat__label">Avg Response</div><div class="stat__value">2.4h</div></div>
+    <div class="stat"><div class="stat__label">Resolved Today</div><div class="stat__value resolved">18</div></div>
+  </div>
+  <div class="tickets"><table><thead><tr><th>ID</th><th>Subject</th><th>Priority</th><th>Status</th><th>Updated</th></tr></thead><tbody>
+    <tr><td>#4821</td><td>Login page returns 500 error</td><td><span class="priority priority--urgent"></span>Urgent</td><td><span class="status status--open">Open</span></td><td>5 min ago</td></tr>
+    <tr><td>#4820</td><td>Cannot export CSV from dashboard</td><td><span class="priority priority--high"></span>High</td><td><span class="status status--open">Open</span></td><td>18 min ago</td></tr>
+    <tr><td>#4819</td><td>Feature request: dark mode</td><td><span class="priority priority--low"></span>Low</td><td><span class="status status--pending">Pending</span></td><td>1 hour ago</td></tr>
+    <tr><td>#4818</td><td>Billing discrepancy on invoice</td><td><span class="priority priority--high"></span>High</td><td><span class="status status--pending">Pending</span></td><td>2 hours ago</td></tr>
+    <tr><td>#4817</td><td>How to integrate with Slack?</td><td><span class="priority priority--normal"></span>Normal</td><td><span class="status status--resolved">Resolved</span></td><td>3 hours ago</td></tr>
+  </tbody></table></div>
+</div>
+</body>
+</html>

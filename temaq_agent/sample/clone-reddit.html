@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reddit Clone</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Inter',sans-serif;background:#dae0e6;color:#1a1a1b;font-size:14px;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.header{background:#fff;border-bottom:1px solid #edeff1;padding:.5rem 1rem;display:flex;align-items:center;gap:1rem;position:sticky;top:0;z-index:10;}
+.header__logo{font-weight:800;font-size:1.5rem;color:#ff4500;}.header__search{flex:1;max-width:560px;background:#f6f7f8;border:1px solid #edeff1;border-radius:99px;padding:.5em 1em;}.header__search input{width:100%;border:none;outline:none;background:transparent;font-family:inherit;}
+.layout{max-width:1100px;margin:1rem auto;padding:0 1rem;display:grid;grid-template-columns:1fr 320px;gap:1.5rem;}
+.sortbar{display:flex;gap:.5rem;background:#fff;border:1px solid #edeff1;border-radius:4px;padding:.4rem;margin-bottom:1rem;}
+.sort{padding:.4em 1em;border-radius:99px;cursor:pointer;font-weight:500;color:#878a8c;}.sort.is-active{background:#f6f7f8;color:#1a1a1b;font-weight:600;}
+.post{display:flex;background:#fff;border:1px solid #edeff1;border-radius:4px;margin-bottom:.5rem;overflow:hidden;}
+.post__votes{background:#f8f9fa;padding:.5rem;display:flex;flex-direction:column;align-items:center;gap:.2rem;min-width:40px;}.post__vote{cursor:pointer;color:#878a8c;}.post__vote:hover{color:#ff4500;}.post__vote.up.is-active{color:#ff4500;}.post__score{font-weight:700;font-size:.85rem;}
+.post__content{padding:.8rem 1rem;flex:1;}.post__meta{font-size:.78rem;color:#878a8c;margin-bottom:.4rem;}.post__meta a{color:#0079d3;}.post__flair{background:#0079d3;color:#fff;padding:.1em .4em;border-radius:99px;font-size:.7rem;margin-left:.3rem;}
+.post__title{font-size:1rem;font-weight:600;margin-bottom:.4rem;cursor:pointer;}.post__title:hover{color:#0079d3;}
+.post__actions{display:flex;gap:1rem;color:#878a8c;font-size:.82rem;font-weight:700;}.post__actions span{cursor:pointer;padding:.2em .4em;border-radius:4px;}.post__actions span:hover{background:#f6f7f8;}
+.sidebar__card{background:#fff;border:1px solid #edeff1;border-radius:4px;padding:1rem;margin-bottom:1rem;}.sidebar__title{font-weight:700;margin-bottom:.5rem;}.sidebar__text{font-size:.88rem;color:#878a8c;line-height:1.5;}
+.sidebar__btn{display:block;text-align:center;background:#0079d3;color:#fff;padding:.6em;border-radius:99px;margin-top:.8rem;text-decoration:none;font-weight:600;}
+@media(max-width:900px){.layout{grid-template-columns:1fr;}.sidebar{display:none;}}
+</style>
+</head>
+<body>
+<header class="header"><div class="header__logo">r/</div><div class="header__search"><input type="text" placeholder="Search Reddit"></div></header>
+<div class="layout">
+  <main><div class="sortbar"><span class="sort is-active">Hot</span><span class="sort">New</span><span class="sort">Top</span><span class="sort">Rising</span></div>
+    <div class="post"><div class="post__votes"><span class="post__vote up">up</span><span class="post__score">2.4k</span><span class="post__vote down">down</span></div>
+      <div class="post__content"><div class="post__meta">r/programming - Posted by u/daichi_w 4h - <span class="post__flair">Discussion</span></div><h3 class="post__title">What's the best piece of code you've ever written?</h3><div class="post__actions"><span>342 Comments</span><span>Share</span><span>Save</span></div></div></div>
+    <div class="post"><div class="post__votes"><span class="post__vote up">up</span><span class="post__score">1.8k</span><span class="post__vote down">down</span></div>
+      <div class="post__content"><div class="post__meta">r/webdev - Posted by u/sarah_codes 6h - <span class="post__flair">Project</span></div><h3 class="post__title">I built a search engine from scratch in 200 lines of Python</h3><div class="post__actions"><span>128 Comments</span><span>Share</span><span>Save</span></div></div></div>
+    <div class="post"><div class="post__votes"><span class="post__vote up">up</span><span class="post__score">4.1k</span><span class="post__vote down">down</span></div>
+      <div class="post__content"><div class="post__meta">r/programming - Posted by u/marcus_b 8h - <span class="post__flair">News</span></div><h3 class="post__title">Postgres 17 is out. Here are the highlights that matter.</h3><div class="post__actions"><span>512 Comments</span><span>Share</span><span>Save</span></div></div></div>
+    <div class="post"><div class="post__votes"><span class="post__vote up">up</span><span class="post__score">892</span><span class="post__vote down">down</span></div>
+      <div class="post__content"><div class="post__meta">r/programming - Posted by u/elena_v 12h - <span class="post__flair">Article</span></div><h3 class="post__title">The hidden cost of microservices nobody talks about</h3><div class="post__actions"><span>241 Comments</span><span>Share</span><span>Save</span></div></div></div>
+    <div class="post"><div class="post__votes"><span class="post__vote up">up</span><span class="post__score">1.2k</span><span class="post__vote down">down</span></div>
+      <div class="post__content"><div class="post__meta">r/webdev - Posted by u/yuki_t 14h - <span class="post__flair">Opinion</span></div><h3 class="post__title">Why I switched from VSCode to Zed after 3 years</h3><div class="post__actions"><span>389 Comments</span><span>Share</span><span>Save</span></div></div></div>
+  </main>
+  <aside><div class="sidebar__card"><div class="sidebar__title">r/programming</div><p class="sidebar__text">A community for sharing and discussing code, projects, and ideas.</p><div style="display:flex;gap:1rem;margin-top:.8rem;font-size:.85rem;color:#878a8c;"><span><strong style="color:#1a1a1b">842k</strong> members</span><span><strong style="color:#1a1a1b">2.4k</strong> online</span></div><a href="#" class="sidebar__btn">Join</a></div></aside>
+</div>
+<script>
+document.querySelectorAll('.post__vote.up').forEach(v=>v.addEventListener('click',e=>{e.stopPropagation();v.classList.toggle('is-active');const s=v.nextElementSibling;let n=parseInt(s.textContent.replace('k',''))*1000;n+=v.classList.contains('is-active')?1:-1;s.textContent=n>=1000?(n/1000).toFixed(1)+'k':n;}));
+document.querySelectorAll('.sort').forEach(s=>s.addEventListener('click',()=>{document.querySelectorAll('.sort').forEach(x=>x.classList.remove('is-active'));s.classList.add('is-active');}));
+</script>
+</body>
+</html>

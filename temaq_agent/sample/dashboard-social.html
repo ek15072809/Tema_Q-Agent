@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Social Media Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F0F2F5;--surface:#FFF;--ink:#1C1E21;--ink-soft:#65676B;--blue:#1877F2;--pink:#E1306C;--teal:#1DA1F2;--line:#DDD;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--radius:12px;}
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-size:14px;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.container{max-width:900px;margin:0 auto;padding:1.5rem;}h1{font-size:1.3rem;margin-bottom:1.5rem;}
+.platforms{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem;}.platform{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem;text-align:center;}.platform__icon{width:48px;height:48px;border-radius:12px;margin:0 auto .5rem;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:1.2rem;}.platform--fb .platform__icon{background:var(--blue);}.platform--ig .platform__icon{background:linear-gradient(135deg,#F58529,#DD2A7B);}.platform--tw .platform__icon{background:var(--teal);}
+.platform__name{font-weight:700;font-size:.9rem;}.platform__followers{font-family:var(--font-mono);font-size:1.8rem;font-weight:700;margin:.3rem 0;}.platform__change{font-size:.82rem;color:var(--blue);font-weight:600;}
+.feed{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem;}.feed__title{font-weight:600;margin-bottom:1rem;}.post{padding:.8rem 0;border-bottom:1px solid var(--line);}.post:last-child{border-bottom:none;}.post__header{display:flex;align-items:center;gap:.5rem;margin-bottom:.3rem;}.post__platform{font-family:var(--font-mono);font-size:.72rem;padding:.1em .4em;border-radius:3px;color:#fff;}.post__platform--fb{background:var(--blue);}.post__platform--ig{background:var(--pink);}.post__platform--tw{background:var(--teal);}.post__time{font-size:.78rem;color:var(--ink-soft);margin-left:auto;}.post__text{font-size:.88rem;color:var(--ink);line-height:1.4;}.post__stats{display:flex;gap:1rem;font-family:var(--font-mono);font-size:.75rem;color:var(--ink-soft);margin-top:.3rem;}
+@media(max-width:760px){.platforms{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Social Overview</h1>
+  <div class="platforms">
+    <div class="platform platform--fb"><div class="platform__icon">f</div><div class="platform__name">Facebook</div><div class="platform__followers">12,847</div><div class="platform__change">+128 this week</div></div>
+    <div class="platform platform--ig"><div class="platform__icon">IG</div><div class="platform__name">Instagram</div><div class="platform__followers">8,392</div><div class="platform__change">+342 this week</div></div>
+    <div class="platform platform--tw"><div class="platform__icon">T</div><div class="platform__name">Twitter</div><div class="platform__followers">4,218</div><div class="platform__change">+89 this week</div></div>
+  </div>
+  <div class="feed">
+    <div class="feed__title">Recent Posts</div>
+    <div class="post"><div class="post__header"><span class="post__platform post__platform--fb">FB</span><span class="post__time">2 hours ago</span></div><div class="post__text">Excited to announce our new product launch! Check out the link in bio for early access.</div><div class="post__stats"><span>248 likes</span><span>42 comments</span><span>18 shares</span></div></div>
+    <div class="post"><div class="post__header"><span class="post__platform post__platform--ig">IG</span><span class="post__time">5 hours ago</span></div><div class="post__text">Behind the scenes of our latest photoshoot. The team did an amazing job!</div><div class="post__stats"><span>1.2K likes</span><span>89 comments</span></div></div>
+    <div class="post"><div class="post__header"><span class="post__platform post__platform--tw">TW</span><span class="post__time">8 hours ago</span></div><div class="post__text">Just shipped a major update. Thread coming soon with all the details.</div><div class="post__stats"><span>156 likes</span><span>28 retweets</span><span>12 replies</span></div></div>
+  </div>
+</div>
+</body>
+</html>

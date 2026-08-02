@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Skyward Airlines — Airline Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F0F4F8;--bg-2:#FFFFFF;--ink:#0F1B2D;--ink-soft:#5A6B82;--blue:#0066CC;--blue-dim:#E0EDF7;--line:#D0DCE6;--white:#FFFFFF;--red:#E63946;--font-display:'Inter',sans-serif;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:6px;--radius-md:10px;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.02em;}
+h1{font-size:clamp(1.8rem,3.6vw,2.4rem);}h2{font-size:1.3rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--blue);text-decoration:none;}:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}::selection{background:var(--blue-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-5) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);background:var(--white);}.nav__logo{font-weight:800;font-size:1.2rem;color:var(--blue);}.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.88rem;font-weight:500;}.nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-weight:600;font-size:.88rem;padding:.6em 1.4em;border-radius:var(--radius-sm);border:none;cursor:pointer;background:var(--blue);color:#fff;}.btn--secondary{background:transparent;color:var(--blue);border:1px solid var(--blue);}
+.search-widget{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);box-shadow:0 4px 12px rgba(0,0,0,.04);}
+.search-widget__row{display:grid;grid-template-columns:2fr 2fr 2fr 1fr auto;gap:.5rem;align-items:end;}
+.field label{display:block;font-size:.72rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;margin-bottom:.3rem;}.field input,.field select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);padding:.6em .8em;font-family:inherit;font-size:.88rem;}
+.flight-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);display:grid;grid-template-columns:1fr auto auto auto;gap:var(--space-3);align-items:center;}
+.flight-segment{text-align:center;}.flight-segment__time{font-family:var(--font-mono);font-size:1.1rem;font-weight:700;}.flight-segment__code{font-size:.72rem;color:var(--ink-soft);}
+.flight-path{position:relative;height:2px;background:var(--line);flex:1;margin:0 var(--space-2);}.flight-path::after{content:'';position:absolute;right:-4px;top:-3px;width:0;height:0;border-left:6px solid var(--blue);border-top:4px solid transparent;border-bottom:4px solid transparent;}.flight-path__duration{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:.7rem;color:var(--ink-soft);white-space:nowrap;}
+.flight-price{font-family:var(--font-mono);font-size:1.2rem;font-weight:700;color:var(--blue);}
+.tag{display:inline-flex;font-size:.72rem;font-weight:600;padding:.2em .5em;border-radius:4px;}.tag--cheapest{background:var(--blue-dim);color:var(--blue);}.tag--direct{background:#D5F5E0;color:#16A34A;}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;font-size:.82rem;color:var(--ink-soft);text-align:center;}
+@media(max-width:760px){.search-widget__row{grid-template-columns:1fr;}.flight-card{grid-template-columns:1fr;}.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Skyward Airlines — 航空会社のデザインシステム。ブルー×白。Inter統一+JetBrains Mono。
+  主なコンポーネント: .search-widget(5カラム検索), .flight-card(4カラム+時間+コード),
+  .flight-path(矢印線+duration), .flight-price(モノスペース), .tag--cheapest/--direct
+  body は検索ウィジェット+フライト結果カードで航空券検索画面を構築する。 -->
+</body>
+</html>

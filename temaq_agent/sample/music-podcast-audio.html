@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cast — Podcast Platform Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1A1B2E;--bg-2:#252640;--ink:#E8E8F0;--ink-soft:#8B8CA8;--purple:#A78BFA;--purple-dim:#3D2F60;--orange:#FB923C;--line:#353655;--white:#FFFFFF;--font-display:'Space Grotesk',sans-serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:8px;--radius-md:14px;--container:1000px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.02em;}
+h1{font-size:clamp(1.8rem,3.6vw,2.4rem);line-height:1.15;}h2{font-size:1.3rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--purple);text-decoration:none;}:focus-visible{outline:2px solid var(--purple);outline-offset:2px;}::selection{background:var(--purple-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-5) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}.nav__logo{font-family:var(--font-display);font-weight:700;font-size:1.2rem;}.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-size:.88rem;}.nav__links a{color:var(--ink-soft);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-weight:600;font-size:.85rem;padding:.55em 1.2em;border-radius:99px;border:none;cursor:pointer;background:var(--purple);color:#fff;}.btn--secondary{background:transparent;color:var(--ink);border:1px solid var(--line);}
+.episode-card{display:flex;gap:var(--space-3);padding:var(--space-3);background:var(--bg-2);border-radius:var(--radius-md);cursor:pointer;transition:transform .15s;}.episode-card:hover{transform:translateX(4px);}
+.episode-card__cover{width:64px;height:64px;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--purple),var(--orange));flex:none;}.episode-card__body{flex:1;}.episode-card__number{font-family:var(--font-display);font-size:.72rem;color:var(--purple);text-transform:uppercase;letter-spacing:.05em;}.episode-card__title{font-family:var(--font-display);font-weight:600;font-size:1rem;margin:.2rem 0 .3rem;line-height:1.3;}.episode-card__desc{font-size:.82rem;color:var(--ink-soft);margin-bottom:.4rem;}.episode-card__meta{display:flex;gap:1rem;font-size:.78rem;color:var(--ink-soft);}
+.play-btn{width:40px;height:40px;border-radius:50%;background:var(--purple);color:#fff;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:1rem;flex:none;}
+.player{position:fixed;bottom:0;left:0;right:0;background:var(--bg-2);border-top:1px solid var(--line);padding:var(--space-2) var(--space-4);display:flex;align-items:center;gap:var(--space-3);z-index:50;}.player__cover{width:48px;height:48px;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--purple),var(--orange));}.player__title{font-family:var(--font-display);font-weight:600;font-size:.88rem;}.player__show{font-size:.78rem;color:var(--ink-soft);}.player__progress{flex:1;height:4px;background:var(--line);border-radius:99px;cursor:pointer;}.player__progress-fill{width:42%;height:100%;background:var(--purple);border-radius:99px;}.player__time{font-family:var(--font-display);font-size:.75rem;color:var(--ink-soft);}
+.tag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:600;padding:.2em .5em;border-radius:4px;background:var(--purple-dim);color:var(--purple);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) var(--space-4) calc(var(--space-4) + 60px);text-align:center;font-size:.82rem;color:var(--ink-soft);}
+@media(max-width:760px){.nav__links{display:none;}.player__progress{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Cast — ポッドキャストプラットフォームのデザインシステム。ダーク紫×オレンジ。Space Grotesk+Inter。
+  主なコンポーネント: .episode-card(cover+number+title+desc+meta), .play-btn(丸紫),
+  .player(下部固定+cover+progress+time), .tag
+  body はナビ+エピソードリスト+固定プレイヤーでポッドキャストアプリを構築する。 -->
+</body>
+</html>

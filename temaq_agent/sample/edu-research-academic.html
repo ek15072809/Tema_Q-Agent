@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Helix Lab — Research Institute Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FAFAFA; --bg-2:#F0F0F0; --ink:#1A1A1A; --ink-soft:#555555; --accent:#0066CC; --accent-dim:#E6F0FF;
+  --line:#D0D0D0; --white:#FFFFFF; --success:#00875A; --warning:#FF8B00; --danger:#DE3500;
+  --font-display:'Source Serif 4',serif; --font-body:'Source Sans 3',sans-serif; --font-mono:'JetBrains Mono',monospace;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem; --space-6:6rem;
+  --radius-sm:2px; --radius-md:4px; --container:1140px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:600;letter-spacing:-.005em;}
+h1{font-size:clamp(2rem,4vw,2.8rem);line-height:1.2;} h2{font-size:1.5rem;} h3{font-size:1.15rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+.eyebrow{font-family:var(--font-mono);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:var(--space-2);display:block;}
+a{color:var(--accent);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;} ::selection{background:var(--accent-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);} .section{padding:var(--space-6) 0;} .section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}
+.nav__logo{font-family:var(--font-display);font-weight:600;font-size:1.2rem;} .nav__logo span{color:var(--accent);}
+.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.88rem;} .nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.88rem;padding:.6em 1.2em;border-radius:var(--radius-sm);border:1px solid var(--accent);cursor:pointer;text-decoration:none;}
+.btn--primary{background:var(--accent);color:#fff;} .btn--primary:hover{background:#0052A3;}
+.btn--secondary{background:transparent;color:var(--accent);} .btn--ghost{background:transparent;color:var(--ink);border-color:var(--line);}
+.paper-card{background:var(--white);border:1px solid var(--line);padding:var(--space-4);border-radius:var(--radius-md);margin-bottom:var(--space-3);}
+.paper-card__authors{font-size:.85rem;color:var(--ink-soft);margin-bottom:.3rem;} .paper-card__title{font-family:var(--font-display);font-size:1.15rem;font-weight:600;margin-bottom:.4rem;line-height:1.3;}
+.paper-card__abstract{font-size:.88rem;color:var(--ink-soft);line-height:1.5;margin-bottom:.6rem;}
+.paper-card__meta{display:flex;gap:1rem;font-family:var(--font-mono);font-size:.75rem;color:var(--ink-soft);} .paper-card__meta a{color:var(--accent);}
+.author-tag{display:inline-block;font-size:.82rem;background:var(--accent-dim);color:var(--accent);padding:.1em .4em;border-radius:var(--radius-sm);margin-right:.3rem;}
+.metric-box{text-align:center;padding:var(--space-3);} .metric-box__value{font-family:var(--font-display);font-size:2rem;font-weight:600;color:var(--accent);} .metric-box__label{font-size:.82rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;}
+.research-area{display:flex;gap:var(--space-3);padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--white);}
+.research-area__icon{width:48px;height:48px;background:var(--accent-dim);color:var(--accent);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex:none;}
+.research-area__title{font-family:var(--font-display);font-weight:600;font-size:1.05rem;margin-bottom:.2rem;} .research-area__desc{font-size:.85rem;color:var(--ink-soft);}
+.publication-table{width:100%;border-collapse:collapse;font-size:.88rem;} .publication-table th{text-align:left;padding:.6em .8em;background:var(--bg-2);font-family:var(--font-mono);font-size:.75rem;text-transform:uppercase;color:var(--ink-soft);border-bottom:1px solid var(--line);}
+.publication-table td{padding:.6em .8em;border-bottom:1px solid var(--line);} .publication-table tr:hover td{background:var(--bg-2);}
+.tag{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:.7rem;padding:.2em .5em;border-radius:var(--radius-sm);}
+.tag--published{background:#D1F0E0;color:var(--success);} .tag--preprint{background:var(--accent-dim);color:var(--accent);} .tag--cited{background:#FFF3D1;color:var(--warning);}
+.footer{background:var(--ink);color:#999;padding:var(--space-5) 0;font-size:.85rem;} .footer a{color:#999;} .footer a:hover{color:#fff;} .footer h4{color:#fff;font-family:var(--font-display);font-weight:600;}
+@media(max-width:900px){.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Helix Lab — 研究機関のデザインシステム。
+  学術的白×ブルー。Source Serif 4セリフ見出し+Source Sans 3本文+JetBrains Mono。
+  主なコンポーネント: .paper-card(__authors+__title+__abstract+__meta), .author-tag(インライン著者),
+  .metric-box(統計数値), .research-area(__icon+__title+__desc), .publication-table(論文一覧),
+  .tag--published/--preprint/--cited
+  body はヒーロー+研究分野+論文カード+出版物表+統計で研究機関サイトを構築する。 -->
+</body>
+</html>

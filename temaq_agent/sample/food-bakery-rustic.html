@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crust & Crumb — Artisan Bakery Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F5EDE0;--bg-2:#E8DCC8;--ink:#2A1F12;--ink-soft:#6B5A42;--terra:#B85C38;--terra-dim:#F0DBC8;--wheat:#D4A554;--line:#D0C2A8;--white:#FFFFFF;--font-display:'Frank Ruhl Libre',serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:4px;--radius-md:8px;--container:980px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;}
+h1{font-size:clamp(2.2rem,4.4vw,3rem);line-height:1.15;}h2{font-size:1.6rem;}h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--terra);text-decoration:none;}:focus-visible{outline:2px solid var(--terra);outline-offset:2px;}::selection{background:var(--terra-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-5) 0;}.section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}.nav__logo{font-family:var(--font-display);font-weight:700;font-size:1.3rem;}.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-size:.9rem;}.nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-weight:600;font-size:.88rem;padding:.6em 1.4em;border-radius:var(--radius-sm);border:none;cursor:pointer;background:var(--terra);color:#fff;}.btn--secondary{background:transparent;color:var(--terra);border:1px solid var(--terra);}
+.product-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;text-align:center;}
+.product-card__image{aspect-ratio:1/1;background:radial-gradient(circle,var(--bg-2),var(--white));}.product-card__body{padding:var(--space-2);}
+.product-card__name{font-family:var(--font-display);font-weight:700;font-size:1rem;}.product-card__price{color:var(--terra);font-weight:600;}
+.tag{display:inline-block;font-size:.72rem;font-weight:600;padding:.2em .5em;border-radius:4px;background:var(--terra-dim);color:var(--terra);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;text-align:center;font-size:.85rem;color:var(--ink-soft);}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Crust & Crumb — アーツァンベーカリーのデザインシステム。テラコッタ×小麦色×クリーム。Frank Ruhl Libre+Inter。
+  主なコンポーネント: .product-card(1:1画像+name+price), .tag(テラコッタ), .btn
+  body はヒーロー+商品グリッド+店舗情報でベーカリーサイトを構築する。 -->
+</body>
+</html>

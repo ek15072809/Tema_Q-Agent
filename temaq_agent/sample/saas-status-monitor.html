@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pulsewatch — Service Status Page Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Pulsewatch"
+   サービスステータスページ。シンプルな白背景に
+   状態色(緑/黄/赤)を前面に出す。稼働率バー、
+   インシデント履歴、コンポーネント状態一覧など。
+   情報密度より視認性を優先。
+
+   Tokens:
+   --bg        : 背景
+   --ink       : 本文
+   --ink-soft  : 副次
+   --ok        : 正常(緑)
+   --warn      : 警告(黄)
+   --down      : 障害(赤)
+   --line      : 罫線
+   ============================================================ */
+:root{
+  --bg:#FAFBFC; --ink:#0F172A; --ink-soft:#64748B; --line:#E2E8F0;
+  --ok:#22C55E; --ok-bg:#F0FDF4; --warn:#EAB308; --warn-bg:#FEFCE8;
+  --down:#EF4444; --down-bg:#FEF2F2; --info:#3B82F6;
+  --font-display:'Space Grotesk',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'JetBrains Mono',monospace;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem;
+  --radius-sm:6px; --radius-md:10px; --container:840px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:600;letter-spacing:-.015em;}
+h1{font-size:clamp(1.8rem,3.6vw,2.4rem);line-height:1.2;} h2{font-size:1.3rem;} h3{font-size:1.05rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--info);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px;border-radius:3px;} ::selection{background:#DBEAFE;}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}
+.section{padding:var(--space-4) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}
+.nav__logo{font-family:var(--font-display);font-weight:700;font-size:1.15rem;}
+.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-size:.88rem;} .nav__links a{color:var(--ink-soft);} .nav__links a:hover{color:var(--ink);}
+.status-banner{padding:var(--space-4);border-radius:var(--radius-md);text-align:center;margin-bottom:var(--space-4);}
+.status-banner--ok{background:var(--ok-bg);border:1px solid var(--ok);}
+.status-banner--warn{background:var(--warn-bg);border:1px solid var(--warn);}
+.status-banner--down{background:var(--down-bg);border:1px solid var(--down);}
+.status-banner__dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:.5em;vertical-align:middle;}
+.status-banner--ok .status-banner__dot{background:var(--ok);} .status-banner--warn .status-banner__dot{background:var(--warn);} .status-banner--down .status-banner__dot{background:var(--down);}
+.status-banner__text{font-family:var(--font-display);font-weight:600;font-size:1.1rem;color:var(--ink);}
+.status-banner__sub{font-size:.85rem;color:var(--ink-soft);margin-top:.2rem;}
+.uptime-bar{display:grid;grid-template-columns:repeat(90,1fr);gap:2px;height:40px;margin-bottom:var(--space-2);}
+.uptime-bar__day{border-radius:2px;cursor:pointer;transition:transform .1s;} .uptime-bar__day:hover{transform:scaleY(1.15);}
+.uptime-bar__day--ok{background:var(--ok);} .uptime-bar__day--warn{background:var(--warn);} .uptime-bar__day--down{background:var(--down);} .uptime-bar__day--none{background:var(--line);}
+.uptime-bar__labels{display:flex;justify-content:space-between;font-size:.72rem;color:var(--ink-soft);font-family:var(--font-mono);margin-bottom:var(--space-4);}
+.component-list{display:flex;flex-direction:column;gap:.5rem;margin-bottom:var(--space-4);}
+.component{display:flex;align-items:center;justify-content:space-between;padding:.8rem 1rem;background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);}
+.component__name{font-weight:600;font-size:.92rem;} .component__desc{font-size:.8rem;color:var(--ink-soft);margin-top:.1rem;}
+.component__status{display:flex;align-items:center;gap:.4em;font-size:.82rem;font-weight:600;font-family:var(--font-mono);}
+.component__dot{width:8px;height:8px;border-radius:50%;}
+.component__status--ok .component__dot{background:var(--ok);} .component__status--ok{color:var(--ok);}
+.component__status--warn .component__dot{background:var(--warn);} .component__status--warn{color:var(--warn);}
+.component__status--down .component__dot{background:var(--down);} .component__status--down{color:var(--down);}
+.component__uptime{font-family:var(--font-mono);font-size:.8rem;color:var(--ink-soft);margin-left:1rem;}
+.incident{padding:var(--space-3);background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);margin-bottom:.5rem;border-left:3px solid;}
+.incident--resolved{border-left-color:var(--ok);} .incident--monitoring{border-left-color:var(--warn);} .incident--investigating{border-left-color:var(--down);}
+.incident__header{display:flex;justify-content:space-between;align-items:start;margin-bottom:.5rem;}
+.incident__title{font-weight:600;font-size:.95rem;} .incident__date{font-size:.78rem;color:var(--ink-soft);font-family:var(--font-mono);}
+.incident__status{display:inline-block;font-size:.72rem;font-weight:700;padding:.2em .5em;border-radius:3px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.5rem;}
+.incident__status--resolved{background:var(--ok-bg);color:var(--ok);} .incident__status--monitoring{background:var(--warn-bg);color:var(--warn);} .incident__status--investigating{background:var(--down-bg);color:var(--down);}
+.incident__update{font-size:.85rem;color:var(--ink-soft);padding:.4rem 0;border-top:1px solid var(--line);margin-top:.4rem;}
+.incident__update time{font-family:var(--font-mono);font-size:.78rem;color:var(--ink-soft);margin-right:.5rem;}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.85rem;padding:.5em 1em;border-radius:var(--radius-sm);border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;}
+.btn:hover{border-color:var(--ink);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;font-size:.82rem;color:var(--ink-soft);text-align:center;margin-top:var(--space-5);}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Pulsewatch — サービスステータスページのデザインシステム。
+  白背景×状態色(緑/黄/赤)の視認性重視。Space Grotesk見出し+Inter+JetBrains Mono。
+  主なコンポーネント: .status-banner--ok/--warn/--down(.status-banner__dot),
+  .uptime-bar(.uptime-bar__day--ok/--warn/--down 90日分), .component(.component__status--ok/--warn/--down),
+  .incident--resolved/--monitoring/--investigating(.incident__status+.incident__update)
+  body はステータスバナー+稼働率バー+コンポーネント一覧+インシデント履歴で構築する。 -->
+</body>
+</html>

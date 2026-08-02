@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wikipedia Article Clone</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Source Serif 4',Georgia,serif;background:#fff;color:#202122;font-size:15px;line-height:1.65;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.header{background:#fff;border-bottom:1px solid #a2a9b1;padding:.5rem 1rem;display:flex;align-items:center;gap:1rem;font-family:'Inter',sans-serif;}
+.header__logo{font-weight:700;font-size:1.4rem;}.header__logo span{color:#3366cc;}.header__search{flex:1;max-width:560px;border:1px solid #a2a9b1;border-radius:2px;padding:.4em .8em;font-family:'Inter',sans-serif;}.header__search input{width:100%;border:none;outline:none;font-family:inherit;}
+.layout{max-width:1300px;margin:0 auto;display:grid;grid-template-columns:180px 1fr 320px;}
+.toc{border-right:1px solid #a2a9b1;padding:1.5rem 1rem;font-family:'Inter',sans-serif;font-size:.82rem;position:sticky;top:60px;height:fit-content;max-height:calc(100vh - 60px);overflow-y:auto;}
+.toc__title{font-weight:700;text-transform:uppercase;font-size:.75rem;letter-spacing:.05em;margin-bottom:.8rem;}.toc__item{display:block;padding:.2em .5em;color:#3366cc;text-decoration:none;border-left:2px solid transparent;}.toc__item:hover{background:#eaecf0;}.toc__item.is-active{border-left-color:#3366cc;background:#eaf3ff;}.toc__item--2{padding-left:1.2rem;}.toc__item--3{padding-left:2rem;font-size:.78rem;}
+.main{padding:1.5rem 2rem;max-width:760px;}
+.article__title{font-size:1.8rem;font-weight:400;border-bottom:1px solid #a2a9b1;padding-bottom:.3rem;margin-bottom:.5rem;}
+.article__subtitle{color:#54595d;font-size:.88rem;font-family:'Inter',sans-serif;margin-bottom:1rem;}
+.article p{margin:0 0 .8em;}.article a{color:#3366cc;text-decoration:none;}.article a:hover{text-decoration:underline;}
+.article h2{font-size:1.4rem;font-weight:400;border-bottom:1px solid #a2a9b1;padding-bottom:.2em;margin:1em 0 .4em;font-family:'Inter',sans-serif;}.article h3{font-size:1.15rem;font-weight:600;margin:.8em 0 .3em;font-family:'Inter',sans-serif;}
+.infobox{float:right;width:300px;background:#f8f9fa;border:1px solid #a2a9b1;border-radius:2px;padding:1rem;margin:0 0 1rem 1.5rem;font-family:'Inter',sans-serif;font-size:.88rem;}.infobox__title{text-align:center;font-weight:700;font-size:1.1rem;margin-bottom:.6rem;padding-bottom:.4rem;border-bottom:1px solid #a2a9b1;}
+.infobox__row{display:flex;justify-content:space-between;padding:.3em 0;border-bottom:1px solid #eaecf0;}.infobox__row:last-child{border-bottom:none;}.infobox__label{color:#54595d;}
+.thumb{background:#f8f9fa;border:1px solid #a2a9b1;padding:.5rem;margin:.5rem 0;font-family:'Inter',sans-serif;font-size:.82rem;color:#54595d;}.thumb__img{height:160px;background:linear-gradient(135deg,#eaecf0,#f8f9fa);display:flex;align-items:center;justify-content:center;color:#a2a9b1;}
+.aside{border-left:1px solid #a2a9b1;padding:1.5rem 1rem;font-family:'Inter',sans-serif;font-size:.85rem;position:sticky;top:60px;height:fit-content;}
+.aside__title{font-weight:700;font-size:.85rem;margin-bottom:.5rem;}.aside a{color:#3366cc;text-decoration:none;display:block;padding:.2em 0;}.aside a:hover{text-decoration:underline;}
+@media(max-width:1100px){.layout{grid-template-columns:1fr;}.toc,.aside{display:none;}.infobox{float:none;width:100%;margin:0 0 1rem 0;}}
+</style>
+</head>
+<body>
+<header class="header"><div class="header__logo">W<span>ikipedia</span></div><div class="header__search"><input type="text" placeholder="Search Wikipedia"></div></header>
+<div class="layout">
+  <aside class="toc"><div class="toc__title">Contents</div>
+    <a href="#" class="toc__item is-active">1 History</a><a href="#" class="toc__item toc__item--2">1.1 Origins</a><a href="#" class="toc__item toc__item--2">1.2 Modern era</a>
+    <a href="#" class="toc__item">2 Major subfields</a><a href="#" class="toc__item toc__item--2">2.1 Theory</a><a href="#" class="toc__item toc__item--2">2.2 Algorithms</a>
+    <a href="#" class="toc__item">3 Applications</a><a href="#" class="toc__item">4 References</a>
+  </aside>
+  <main class="main">
+    <article class="article">
+      <h1 class="article__title">Computer Science</h1>
+      <p class="article__subtitle">From Wikipedia, the free encyclopedia</p>
+      <aside class="infobox"><div class="infobox__title">Computer Science</div><div class="infobox__row"><span class="infobox__label">Pronunciation</span><span>/com-pyu-ter/</span></div><div class="infobox__row"><span class="infobox__label">Field</span><span>Academic</span></div><div class="infobox__row"><span class="infobox__label">Founded</span><span>1940s</span></div><div class="infobox__row"><span class="infobox__label">Notable figures</span><span>Turing, von Neumann</span></div></aside>
+      <p><strong>Computer science</strong> is the study of computation, automation, and information. It spans theoretical disciplines (such as algorithms, theory of computation, and information theory) to practical disciplines (including the design and implementation of hardware and software).</p>
+      <p>Algorithms and data structures are central to computer science, with the theory of computation dealing with abstract models of computation and the limits of what can be computed.</p>
+      <h2>History</h2>
+      <p>The earliest known tool for use in computation was the <a href="#">abacus</a>, developed in the period between 2700-2300 BCE. The Antikythera mechanism, dating from around 100 BCE, is an early analog computer.</p>
+      <div class="thumb"><div class="thumb__img">[Image: Charles Babbage's Analytical Engine]</div><div>Charles Babbage's Analytical Engine, designed in 1837.</div></div>
+      <h3>Origins</h3>
+      <p>Modern computer science began in the 1940s with the development of electronic computers. Theorists such as <a href="#">Alan Turing</a> and <a href="#">John von Neumann</a> laid the mathematical foundations.</p>
+      <h3>Modern era</h3>
+      <p>The 1970s saw the development of the microprocessor, leading to the personal computer revolution. The 1990s brought the World Wide Web.</p>
+      <h2>Major subfields</h2>
+      <p>Computer science is traditionally divided into several subfields, each with its own concerns and methods.</p>
+      <h3>Theory</h3>
+      <p>Theory of computation deals with what can be computed, and with what resources.</p>
+      <h3>Algorithms</h3>
+      <p>Algorithms and data structures are efficient methods for solving problems.</p>
+      <h2>Applications</h2>
+      <p>Computer science has applications in nearly every field of human endeavor.</p>
+    </article>
+  </main>
+  <aside class="aside"><div class="aside__title">Tools</div><a href="#">What links here</a><a href="#">Related changes</a><a href="#">Upload file</a><a href="#">Special pages</a><a href="#">Permanent link</a><div class="aside__title" style="margin-top:1rem;">Print/export</div><a href="#">Download as PDF</a><a href="#">Printable version</a></aside>
+</div>
+<script>
+const sections=document.querySelectorAll('.article h2, .article h3');const tocLinks=document.querySelectorAll('.toc__item');
+window.addEventListener('scroll',()=>{let cur='';sections.forEach(s=>{if(window.scrollY>=s.offsetTop-100)cur=s.textContent;});tocLinks.forEach(l=>l.classList.toggle('is-active',l.textContent.includes(cur)));},{passive:true});
+</script>
+</body>
+</html>

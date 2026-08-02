@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scholar Path — Online Course Platform Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F8F7F4; --bg-2:#FFFFFF; --ink:#1A1A2E; --ink-soft:#6B6B7B; --accent:#5B3FFF; --accent-dim:#EDE9FF;
+  --amber:#F59E0B; --mint:#10B981; --line:#E5E3DD; --white:#FFFFFF;
+  --font-display:'Outfit',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'JetBrains Mono',monospace;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem; --space-6:6rem;
+  --radius-sm:8px; --radius-md:14px; --radius-lg:22px; --container:1180px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.02em;}
+h1{font-size:clamp(2.2rem,4.4vw,3.2rem);line-height:1.15;} h2{font-size:1.5rem;} h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+.eyebrow{font-family:var(--font-mono);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:var(--accent-dim);padding:.4em 1em;border-radius:99px;display:inline-flex;align-items:center;gap:.5em;margin-bottom:var(--space-3);}
+a{color:var(--accent);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px;} ::selection{background:var(--accent-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);} .section{padding:var(--space-6) 0;} .section--alt{background:var(--bg-2);}
+.grid{display:grid;gap:var(--space-4);} .grid-2{grid-template-columns:repeat(2,1fr);} .grid-3{grid-template-columns:repeat(3,1fr);} .grid-4{grid-template-columns:repeat(4,1fr);}
+@media(max-width:900px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr;}}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}
+.nav__logo{font-family:var(--font-display);font-weight:800;font-size:1.2rem;} .nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.92rem;} .nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.9rem;padding:.65em 1.4em;border-radius:var(--radius-sm);border:none;cursor:pointer;text-decoration:none;}
+.btn--primary{background:var(--accent);color:#fff;} .btn--primary:hover{background:#4A2FEE;}
+.btn--secondary{background:var(--ink);color:#fff;} .btn--ghost{background:transparent;color:var(--ink);border:1px solid var(--line);}
+.course-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;cursor:pointer;transition:transform .2s,box-shadow .2s;}
+.course-card:hover{transform:translateY(-3px);box-shadow:0 12px 24px rgba(0,0,0,.06);}
+.course-card__thumb{aspect-ratio:16/9;background:linear-gradient(135deg,var(--accent),var(--amber));position:relative;}
+.course-card__badge{position:absolute;top:.6em;left:.6em;background:rgba(0,0,0,.7);color:#fff;font-family:var(--font-mono);font-size:.7rem;padding:.2em .5em;border-radius:4px;}
+.course-card__body{padding:var(--space-3);} .course-card__category{font-family:var(--font-mono);font-size:.72rem;color:var(--accent);text-transform:uppercase;letter-spacing:.04em;margin-bottom:.3rem;}
+.course-card__title{font-family:var(--font-display);font-weight:600;font-size:1.05rem;margin-bottom:.4rem;line-height:1.3;}
+.course-card__instructor{font-size:.82rem;color:var(--ink-soft);margin-bottom:.5rem;} .course-card__meta{display:flex;gap:1rem;font-size:.78rem;color:var(--ink-soft);}
+.course-card__rating{color:var(--amber);font-weight:600;} .course-card__price{font-family:var(--font-display);font-weight:700;font-size:1.1rem;color:var(--ink);margin-top:.5rem;} .course-card__price--free{color:var(--mint);}
+.curriculum-list{list-style:none;padding:0;margin:0;}
+.curriculum-section{border:1px solid var(--line);border-radius:var(--radius-sm);margin-bottom:.5rem;overflow:hidden;}
+.curriculum-section__header{padding:var(--space-2) var(--space-3);background:var(--bg);display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-weight:600;font-size:.92rem;}
+.curriculum-section__lessons{font-family:var(--font-mono);font-size:.78rem;color:var(--ink-soft);font-weight:400;}
+.curriculum-lesson{padding:.6em var(--space-3);border-top:1px solid var(--line);display:flex;align-items:center;gap:.6em;font-size:.88rem;color:var(--ink-soft);}
+.curriculum-lesson__icon{width:20px;text-align:center;color:var(--accent);} .curriculum-lesson__duration{margin-left:auto;font-family:var(--font-mono);font-size:.75rem;}
+.instructor-card{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-3);background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);}
+.instructor-card__avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--mint));flex:none;}
+.instructor-card__name{font-family:var(--font-display);font-weight:600;} .instructor-card__title{font-size:.82rem;color:var(--ink-soft);} .instructor-card__bio{font-size:.85rem;color:var(--ink-soft);margin-top:.3rem;}
+.progress-track{display:flex;gap:.3rem;margin-bottom:var(--space-3);} .progress-track__dot{flex:1;height:4px;background:var(--line);border-radius:99px;} .progress-track__dot.is-done{background:var(--mint);} .progress-track__dot.is-current{background:var(--accent);}
+.tag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:600;padding:.2em .6em;border-radius:4px;}
+.tag--bestseller{background:#FEF3C7;color:var(--amber);} .tag--new{background:var(--accent-dim);color:var(--accent);} .tag--free{background:#D1FAE5;color:var(--mint);}
+.footer{border-top:1px solid var(--line);padding:var(--space-5) 0;font-size:.85rem;color:var(--ink-soft);} .footer h4{font-family:var(--font-display);font-weight:600;color:var(--ink);font-size:.95rem;}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Scholar Path — オンライン学習プラットフォームのデザインシステム。
+  バイオレット×温かみオフホワイト。Outfit見出し+Inter本文+JetBrains Mono。
+  主なコンポーネント: .course-card(16:9サムネイル+badge+category+rating+price),
+  .curriculum-list(.curriculum-section+__lessons+.curriculum-lesson), .instructor-card(円アバター),
+  .progress-track(__dot.is-done/.is-current), .tag--bestseller/--new/--free
+  body はヒーロー+コースグリッド+カリキュラム+講師紹介で学習プラットフォームを構築する。 -->
+</body>
+</html>

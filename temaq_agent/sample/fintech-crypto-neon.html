@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Exchange — Crypto Platform Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0E14;--surface:#131820;--surface-2:#1C2330;--border:#2A3340;--ink:#E8ECF0;--ink-soft:#6B7B8F;--cyan:#00F0FF;--cyan-dim:rgba(0,240,255,.1);--magenta:#FF00AA;--green:#00FF88;--red:#FF4466;--yellow:#FFD600;--font-display:'Chakra Petch',sans-serif;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:4px;--radius-md:8px;--container:1240px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;background-image:radial-gradient(circle at 10% 0%,rgba(0,240,255,.06),transparent 40%),radial-gradient(circle at 90% 100%,rgba(255,0,170,.06),transparent 40%);}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:600;letter-spacing:0;text-transform:uppercase;}
+h1{font-size:clamp(1.8rem,3.6vw,2.4rem);}h2{font-size:1.3rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}a{color:var(--cyan);text-decoration:none;}
+:focus-visible{outline:1px solid var(--cyan);outline-offset:2px;}::selection{background:var(--cyan);color:var(--bg);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-5) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--border);}.nav__logo{font-family:var(--font-display);font-weight:700;font-size:1.1rem;text-transform:uppercase;}.nav__logo span{color:var(--cyan);}
+.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-family:var(--font-mono);font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;}.nav__links a{color:var(--ink-soft);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-display);font-weight:600;font-size:.88rem;text-transform:uppercase;padding:.6em 1.4em;border-radius:var(--radius-sm);border:1px solid transparent;cursor:pointer;}
+.btn--primary{background:var(--cyan);color:var(--bg);}.btn--primary:hover{background:#00C0D0;}.btn--outline{background:transparent;color:var(--cyan);border-color:var(--cyan);}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-3);}
+.ticker-bar{display:flex;gap:var(--space-4);overflow-x:auto;padding:.5rem 0;border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:.82rem;}
+.ticker-item{display:flex;align-items:center;gap:.4em;white-space:nowrap;}.ticker-item__symbol{color:var(--ink);font-weight:700;}.ticker-item__price{color:var(--ink-soft);}.ticker-item__change.up{color:var(--green);}.ticker-item__change.down{color:var(--red);}
+.trade-grid{display:grid;grid-template-columns:1fr 280px;gap:var(--space-3);}
+.order-book{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden;}
+.order-book__header{padding:.5rem var(--space-3);border-bottom:1px solid var(--border);font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);display:flex;justify-content:space-between;}
+.order-row{display:grid;grid-template-columns:1fr 1fr 1fr;padding:.3rem var(--space-3);font-family:var(--font-mono);font-size:.78rem;position:relative;overflow:hidden;}
+.order-row__bar{position:absolute;top:0;bottom:0;right:0;opacity:.1;}.order-row--ask .order-row__bar{background:var(--red);width:var(--bar-w,50%);}.order-row--bid .order-row__bar{background:var(--green);width:var(--bar-w,50%);}
+.order-row--ask .order-row__price{color:var(--red);}.order-row--bid .order-row__price{color:var(--green);}
+.spread-row{padding:.4rem var(--space-3);background:var(--surface-2);text-align:center;font-family:var(--font-mono);font-size:.82rem;font-weight:600;color:var(--cyan);border-top:1px solid var(--border);border-bottom:1px solid var(--border);}
+.trade-form{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-3);}
+.trade-tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:var(--space-2);}.trade-tab{flex:1;padding:.6em;text-align:center;font-family:var(--font-mono);font-size:.82rem;text-transform:uppercase;cursor:pointer;border-bottom:2px solid transparent;color:var(--ink-soft);}
+.trade-tab.is-active.buy{color:var(--green);border-bottom-color:var(--green);}.trade-tab.is-active.sell{color:var(--red);border-bottom-color:var(--red);}
+.input-group{margin-bottom:var(--space-2);}.input-group label{display:block;font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);margin-bottom:.3rem;}
+.input-group input{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.6em .8em;font-family:var(--font-mono);font-size:.9rem;color:var(--ink);}
+.coin-icon{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;font-size:.72rem;}
+.coin-icon--btc{background:#F7931A;color:#fff;}.coin-icon--eth{background:#627EEA;color:#fff;}.coin-icon--sol{background:#9945FF;color:#14F195;}
+.tag{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:.68rem;padding:.2em .4em;border-radius:2px;text-transform:uppercase;}
+.tag--up{background:rgba(0,255,136,.1);color:var(--green);}.tag--down{background:rgba(255,68,102,.1);color:var(--red);}
+.footer{border-top:1px solid var(--border);padding:var(--space-4) 0;font-family:var(--font-mono);font-size:.78rem;color:var(--ink-soft);text-align:center;}
+@media(max-width:900px){.trade-grid{grid-template-columns:1fr;}.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Neon Exchange — 暗号通貨取引所のデザインシステム。ネオンシアン×マゼンタ×ダーク。Chakra Petch見出し+Inter+JetBrains Mono。
+  主なコンポーネント: .ticker-bar(通貨ティッカー), .trade-grid(チャート+注文簿), .order-book(.order-row--ask/--bid+__bar背景),
+  .spread-row(スプレッド表示), .trade-form(.trade-tab buy/sell+input-group), .coin-icon(--btc/--eth/--sol), .tag--up/--down
+  body はティッカー+注文簿+取引フォーム+チャートで取引所画面を構築する。 -->
+</body>
+</html>

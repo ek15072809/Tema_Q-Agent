@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compound — Investment App Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FAFCF8;--bg-2:#FFFFFF;--ink:#0A1A0A;--ink-soft:#5A6B5A;--green:#16A34A;--green-dim:#DCFCE7;--red:#DC2626;--red-dim:#FEE2E2;--line:#E0E5DD;--white:#FFFFFF;--gold:#B8860B;--font-display:'Sora',sans-serif;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:8px;--radius-md:14px;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.02em;}
+h1{font-size:clamp(1.8rem,3.6vw,2.4rem);}h2{font-size:1.3rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}a{color:var(--green);text-decoration:none;}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:4px;}::selection{background:var(--green-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-5) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}
+.nav__logo{font-family:var(--font-display);font-weight:800;font-size:1.1rem;color:var(--green);}.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.88rem;}.nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.85rem;padding:.6em 1.2em;border-radius:var(--radius-sm);border:none;cursor:pointer;}
+.btn--primary{background:var(--green);color:#fff;}.btn--primary:hover{background:#15803D;}.btn--secondary{background:var(--white);color:var(--ink);border:1px solid var(--line);}
+.card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);}
+.portfolio-summary{background:linear-gradient(135deg,var(--green-dim),var(--white));border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);}
+.portfolio-summary__value{font-family:var(--font-display);font-size:2.6rem;font-weight:800;color:var(--ink);}
+.portfolio-summary__change{font-family:var(--font-mono);color:var(--green);font-size:1rem;}
+.holding-row{display:grid;grid-template-columns:40px 1fr auto auto;align-items:center;gap:.8rem;padding:.7rem 0;border-bottom:1px solid var(--line);cursor:pointer;}
+.holding-row:hover{background:var(--bg);}.holding-row__icon{width:36px;height:36px;border-radius:8px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;font-size:.78rem;color:var(--green);}
+.holding-row__name{font-weight:600;font-size:.9rem;}.holding-row__symbol{font-family:var(--font-mono);font-size:.75rem;color:var(--ink-soft);}
+.holding-row__value{font-family:var(--font-mono);font-weight:600;font-size:.92rem;text-align:right;}
+.holding-row__change{font-family:var(--font-mono);font-size:.82rem;text-align:right;}.holding-row__change.up{color:var(--green);}.holding-row__change.down{color:var(--red);}
+.chart-area{height:200px;background:var(--bg);border-radius:var(--radius-sm);position:relative;overflow:hidden;}
+.allocation-bar{display:flex;height:24px;border-radius:var(--radius-sm);overflow:hidden;}
+.allocation-bar__seg{height:100%;}.allocation-bar__seg--stock{background:var(--green);}.allocation-bar__seg--bond{background:var(--gold);}.allocation-bar__seg--cash{background:var(--ink-soft);}.allocation-bar__seg--crypto{background:#8B5CF6;}
+.legend{display:flex;gap:1rem;font-size:.8rem;color:var(--ink-soft);margin-top:.5rem;}.legend__item{display:flex;align-items:center;gap:.3em;}.legend__dot{width:10px;height:10px;border-radius:2px;}
+.tag{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:.72rem;padding:.2em .5em;border-radius:4px;}
+.tag--up{background:var(--green-dim);color:var(--green);}.tag--down{background:var(--red-dim);color:var(--red);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;font-size:.82rem;color:var(--ink-soft);text-align:center;}
+@media(max-width:760px){.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Compound — 投資アプリのデザインシステム。
+  グリーン×白×ゴールド。Sora見出し+Inter本文+JetBrains Mono。
+  主なコンポーネント: .portfolio-summary(グラデーション残高), .holding-row(4カラム+アイコン+value+change),
+  .chart-area(チャート枠), .allocation-bar(積み上げ棒+__seg色分け), .legend(.legend__dot),
+  .tag--up/--down
+  body はポートフォリオ概要+ホールディングリスト+チャート+アロケーションで投資アプリを構築する。 -->
+</body>
+</html>

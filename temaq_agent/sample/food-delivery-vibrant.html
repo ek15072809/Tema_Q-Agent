@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hasty — Food Delivery Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FFF5F0;--bg-2:#FFFFFF;--ink:#1A1A2E;--ink-soft:#6B6B80;--orange:#FF6B35;--orange-dim:#FFE4D6;--green:#2ECC71;--line:#FFE0D0;--white:#FFFFFF;--font-display:'Poppins',sans-serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:10px;--radius-md:18px;--radius-lg:28px;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.02em;}
+h1{font-size:clamp(2rem,4vw,2.8rem);line-height:1.15;}h2{font-size:1.4rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--orange);text-decoration:none;}:focus-visible{outline:3px solid var(--orange);outline-offset:2px;border-radius:6px;}::selection{background:var(--orange-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-5) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}.nav__logo{font-family:var(--font-display);font-weight:800;font-size:1.2rem;color:var(--orange);}.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-weight:600;font-size:.88rem;}.nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-display);font-weight:700;font-size:.9rem;padding:.7em 1.6em;border-radius:var(--radius-sm);border:none;cursor:pointer;background:var(--orange);color:#fff;}.btn--primary:hover{background:#E55525;}.btn--secondary{background:var(--white);color:var(--ink);border:1px solid var(--line);}
+.card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);}
+.restaurant-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;cursor:pointer;transition:transform .15s;}
+.restaurant-card:hover{transform:translateY(-3px);}.restaurant-card__image{aspect-ratio:16/9;background:linear-gradient(135deg,var(--orange),var(--green));}
+.restaurant-card__body{padding:var(--space-2);}.restaurant-card__name{font-family:var(--font-display);font-weight:700;font-size:1rem;}.restaurant-card__meta{font-size:.78rem;color:var(--ink-soft);display:flex;gap:.5rem;}.restaurant-card__rating{color:var(--orange);font-weight:700;}
+.search-bar{display:flex;gap:.5rem;background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);padding:.5rem;align-items:center;}
+.search-bar input{flex:1;border:none;outline:none;background:transparent;font-family:inherit;font-size:.92rem;}
+.category-chip{display:inline-flex;align-items:center;gap:.3em;padding:.4em 1em;border-radius:99px;background:var(--white);border:1px solid var(--line);font-size:.82rem;font-weight:600;cursor:pointer;}.category-chip.is-active{background:var(--orange);color:#fff;border-color:var(--orange);}
+.cart-item{display:flex;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);align-items:center;}
+.cart-item__image{width:48px;height:48px;border-radius:var(--radius-sm);background:var(--orange-dim);flex:none;}.cart-item__name{font-weight:600;font-size:.88rem;}.cart-item__price{font-family:var(--font-display);font-weight:700;color:var(--orange);font-size:.85rem;}
+.qty-control{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;}.qty-control button{width:28px;height:28px;border:none;background:var(--bg);cursor:pointer;font-size:1rem;}.qty-control span{padding:0 .6rem;font-weight:600;font-size:.85rem;}
+.tag{display:inline-flex;font-size:.7rem;font-weight:600;padding:.2em .5em;border-radius:4px;}.tag--free{background:#D5F5E0;color:var(--green);}.tag--new{background:var(--orange-dim);color:var(--orange);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;text-align:center;font-size:.82rem;color:var(--ink-soft);}
+@media(max-width:760px){.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Hasty — フードデリバリーのデザインシステム。オレンジ×グリーン×明るい。Poppins見出し+Inter。
+  主なコンポーネント: .search-bar, .category-chip(.is-active), .restaurant-card(16:9+rating),
+  .cart-item(image+name+price), .qty-control(数量+/-), .tag--free/--new
+  body は検索バー+カテゴリ+レストランカード+カートでデリバリーアプリを構築する。 -->
+</body>
+</html>

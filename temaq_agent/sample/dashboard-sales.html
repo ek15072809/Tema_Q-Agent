@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F8F9FA;--surface:#FFF;--ink:#1A1A2E;--ink-soft:#6B6B80;--accent:#2563EB;--green:#16A34A;--red:#DC2626;--amber:#D97706;--line:#E5E7EB;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--radius:10px;}
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-size:14px;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.container{max-width:1100px;margin:0 auto;padding:1.5rem 2rem;}h1{font-size:1.3rem;margin-bottom:1.5rem;}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.5rem;}.metric{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.2rem;}.metric__label{font-family:var(--font-mono);font-size:.7rem;color:var(--ink-soft);text-transform:uppercase;}.metric__value{font-size:1.6rem;font-weight:700;margin:.3rem 0;font-family:var(--font-mono);}.metric__delta{font-size:.82rem;}.up{color:var(--green);}.down{color:var(--red);}
+.chart-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem;margin-bottom:1.5rem;}.chart-card__title{font-weight:600;margin-bottom:1rem;}.chart-line{height:200px;position:relative;}
+.deals-table{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}table{width:100%;border-collapse:collapse;}th{text-align:left;padding:.7em 1em;font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);background:var(--bg);border-bottom:1px solid var(--line);}td{padding:.8em 1em;border-bottom:1px solid var(--line);}tr:hover td{background:var(--bg);}
+.stage{display:inline-block;padding:.15em .5em;border-radius:4px;font-size:.72rem;font-weight:600;}.stage--neg{background:#DBEAFE;color:var(--accent);}.stage--prop{background:#FEF3C7;color:var(--amber);}.stage--close{background:#D1FAE5;color:var(--green);}
+@media(max-width:760px){.metrics{grid-template-columns:1fr 1fr;}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Sales Performance — Q4 2026</h1>
+  <div class="metrics">
+    <div class="metric"><div class="metric__label">Pipeline</div><div class="metric__value">$1.2M</div><div class="metric__delta down">-3%</div></div>
+    <div class="metric"><div class="metric__label">Won (MTD)</div><div class="metric__value">$284K</div><div class="metric__delta up">+18%</div></div>
+    <div class="metric"><div class="metric__label">Open Deals</div><div class="metric__value">47</div><div class="metric__delta up">+8</div></div>
+    <div class="metric"><div class="metric__label">Avg Deal</div><div class="metric__value">$24K</div><div class="metric__delta up">+5%</div></div>
+  </div>
+  <div class="chart-card"><div class="chart-card__title">Weekly Closed Deals</div>
+    <svg class="chart-line" viewBox="0 0 600 200" preserveAspectRatio="none">
+      <polyline points="0,150 50,120 100,130 150,80 200,90 250,60 300,70 350,40 400,50 450,30 500,45 550,20 600,35" fill="none" stroke="var(--accent)" stroke-width="2"/>
+      <polyline points="0,150 50,120 100,130 150,80 200,90 250,60 300,70 350,40 400,50 450,30 500,45 550,20 600,35 600,200 0,200" fill="var(--accent)" opacity="0.1"/>
+    </svg>
+  </div>
+  <div class="deals-table">
+    <table><thead><tr><th>Deal</th><th>Company</th><th>Stage</th><th>Value</th><th>Close Date</th></tr></thead><tbody>
+      <tr><td>Platform Upgrade</td><td>Acme Corp</td><td><span class="stage stage--neg">Negotiation</span></td><td>$84K</td><td>Nov 28</td></tr>
+      <tr><td>Enterprise License</td><td>Globex</td><td><span class="stage stage--prop">Proposal</span></td><td>$120K</td><td>Dec 15</td></tr>
+      <tr><td>Team Plan</td><td>Initech</td><td><span class="stage stage--close">Closing</span></td><td>$32K</td><td>Dec 02</td></tr>
+    </tbody></table>
+  </div>
+</div>
+</body>
+</html>

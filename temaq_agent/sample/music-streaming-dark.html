@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wavelength — Music Streaming Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0D0E13;--surface:#171821;--surface-2:#20222E;--ink:#F2F1F6;--ink-soft:#8D8C9B;--violet:#8B5CF6;--violet-dim:#2A2140;--amber:#FFB020;--line:#282A36;--white:#FFFFFF;--font-display:'Sora',sans-serif;--font-body:'Inter',sans-serif;--font-mono:'Space Mono',monospace;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:8px;--radius-md:12px;--radius-lg:18px;--container:1280px;--player-h:84px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;padding-bottom:var(--player-h);}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.01em;}
+h1{font-size:clamp(2rem,4vw,3rem);}h1 .accent{color:var(--violet);}h2{font-size:1.4rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--ink);text-decoration:none;}a:hover{color:var(--violet);}:focus-visible{outline:2px solid var(--violet);outline-offset:2px;border-radius:4px;}::selection{background:var(--violet);color:#fff;}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-4) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}.nav__logo{font-family:var(--font-display);font-size:1.3rem;font-weight:800;display:flex;align-items:center;gap:.5em;}.nav__logo::before{content:'';width:12px;height:12px;border-radius:50%;background:var(--violet);}.nav__search input{background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:.7em 1.3em;color:var(--ink);font-size:.88rem;min-width:280px;outline:none;}
+.playlist-card{cursor:pointer;}.playlist-card__art{position:relative;aspect-ratio:1/1;background:var(--surface);border-radius:var(--radius-sm);overflow:hidden;}.playlist-card__play{position:absolute;right:.5em;bottom:.5em;width:2.6em;height:2.6em;border-radius:50%;background:var(--violet);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;transform:translateY(6px);transition:all .2s;}
+.playlist-card:hover .playlist-card__play{opacity:1;transform:translateY(0);}.playlist-card__title{font-weight:600;font-size:.92rem;margin-top:.6em;}.playlist-card__meta{font-size:.8rem;color:var(--ink-soft);}
+.track-row{display:grid;grid-template-columns:2em 1fr auto auto;align-items:center;gap:var(--space-3);padding:.6em .8em;border-radius:var(--radius-sm);cursor:pointer;}.track-row:hover{background:var(--surface-2);}.track-row.is-playing{color:var(--violet);}.track-row__index{font-family:var(--font-mono);font-size:.85rem;color:var(--ink-soft);}.track-row__info{display:flex;gap:var(--space-2);align-items:center;}.track-row__art{width:44px;height:44px;background:var(--surface);border-radius:4px;}.track-row__title{font-weight:600;font-size:.9rem;color:var(--ink);}.track-row__artist{font-size:.8rem;color:var(--ink-soft);}.track-row__duration{font-family:var(--font-mono);font-size:.82rem;color:var(--ink-soft);}
+.player-bar{position:fixed;left:0;right:0;bottom:0;height:var(--player-h);background:var(--surface);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 var(--space-4);z-index:50;}.player-bar__now{display:flex;align-items:center;gap:var(--space-2);width:260px;}.player-bar__art{width:52px;height:52px;background:var(--surface-2);border-radius:6px;flex:none;}.player-bar__title{font-size:.88rem;font-weight:600;}.player-bar__artist{font-size:.78rem;color:var(--ink-soft);}.player-bar__controls{display:flex;flex-direction:column;align-items:center;gap:.3em;flex:1;max-width:600px;}.player-bar__buttons{display:flex;align-items:center;gap:var(--space-3);}.player-bar__play{width:2.4em;height:2.4em;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;cursor:pointer;border:none;}.player-bar__progress{width:100%;display:flex;align-items:center;gap:.6em;}.player-bar__time{font-family:var(--font-mono);font-size:.7rem;color:var(--ink-soft);}.player-bar__bar{flex:1;height:4px;background:var(--surface-2);border-radius:99px;cursor:pointer;}.player-bar__bar-fill{width:34%;height:100%;background:var(--violet);border-radius:99px;}.player-bar__extra{width:260px;display:flex;justify-content:flex-end;gap:var(--space-3);}
+.tag{display:inline-block;font-family:var(--font-mono);font-size:.7rem;padding:.3em .8em;border-radius:6px;background:var(--surface-2);color:var(--ink-soft);}.tag--violet{background:var(--violet-dim);color:var(--violet);}.tag--amber{color:var(--amber);}
+@media(max-width:900px){.nav__search input{min-width:160px;}.player-bar__now,.player-bar__extra{width:auto;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Wavelength — 音楽ストリーミングのデザインシステム。ダーク×バイオレット×アンバー。Sora+Inter+Space Mono。
+  主なコンポーネント: .playlist-card(__art 1:1+hover __play), .track-row(__index+__info+__duration+.is-playing),
+  .player-bar(下部固定+__now+__controls+__progress+__bar-fill), .tag--violet/--amber
+  body はナビ+プレイリスト+トラックリスト+プレイヤーバーで音楽アプリを構築する。 -->
+</body>
+</html>

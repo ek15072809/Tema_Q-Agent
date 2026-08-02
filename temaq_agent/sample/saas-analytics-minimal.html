@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumina Analytics — Minimal Data Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Lumina Analytics"
+   データ分析プラットフォーム。極限までミニマルな白基調。
+   余白を贅沢に使い、データそのものを主役にする。
+   チャート枠、メトリクスカード、フィルターバー、
+   データテーブルなどデータプロダクト特有のUI。
+
+   Tokens:
+   --bg       : 純白背景
+   --bg-2     : 極薄グレー
+   --ink      : 濃墨
+   --ink-soft : 副次
+   --accent   : 単一アクセント(深い黒)
+   --line     : 細線
+   ============================================================ */
+:root{
+  --bg:#FFFFFF; --bg-2:#FAFAFA; --ink:#0A0A0A; --ink-soft:#737373; --accent:#0A0A0A;
+  --line:#E5E5E5; --blue:#2563EB; --green:#16A34A; --red:#DC2626; --amber:#D97706;
+  --font-display:'DM Sans',sans-serif; --font-body:'DM Sans',sans-serif; --font-mono:'DM Mono',monospace;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem; --space-6:6.4rem;
+  --radius-sm:4px; --radius-md:8px; --container:1200px;
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.02em;}
+h1{font-size:clamp(2.2rem,4.4vw,3.4rem);line-height:1.1;} h2{font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.2;} h3{font-size:1.1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);} p.lede{font-size:1.15rem;color:var(--ink);max-width:640px;}
+a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;} a:hover{text-decoration-color:var(--ink);}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;} ::selection{background:var(--ink);color:#fff;}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);} .section{padding:var(--space-6) 0;} .section--alt{background:var(--bg-2);}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;border-bottom:1px solid var(--line);}
+.nav__logo{font-family:var(--font-display);font-weight:700;font-size:1.1rem;letter-spacing:-.02em;}
+.nav__links{display:flex;gap:var(--space-4);list-style:none;margin:0;padding:0;font-size:.9rem;} .nav__links a{color:var(--ink-soft);text-decoration:none;} .nav__links a:hover{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.88rem;padding:.6em 1.2em;border-radius:var(--radius-sm);border:1px solid var(--ink);cursor:pointer;text-decoration:none;transition:all .15s;}
+.btn--primary{background:var(--ink);color:#fff;} .btn--primary:hover{background:#333;}
+.btn--secondary{background:transparent;color:var(--ink);} .btn--secondary:hover{background:var(--bg-2);}
+.btn--ghost{border-color:transparent;color:var(--ink-soft);padding:.6em .3em;} .btn--ghost:hover{color:var(--ink);}
+.filter-bar{display:flex;align-items:center;gap:.5rem;padding:var(--space-2) 0;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+.filter-bar__label{font-family:var(--font-mono);font-size:.78rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em;margin-right:.5rem;}
+.filter-chip{padding:.3em .8em;border:1px solid var(--line);border-radius:99px;font-size:.82rem;color:var(--ink-soft);cursor:pointer;background:var(--bg);}
+.filter-chip:hover{border-color:var(--ink-soft);color:var(--ink);} .filter-chip.is-active{background:var(--ink);color:#fff;border-color:var(--ink);}
+.filter-bar__spacer{flex:1;} .filter-bar__date{font-family:var(--font-mono);font-size:.82rem;color:var(--ink-soft);}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;margin-bottom:var(--space-4);}
+.metric{background:var(--bg);padding:var(--space-3);}
+.metric__label{font-family:var(--font-mono);font-size:.72rem;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;}
+.metric__value{font-family:var(--font-display);font-size:2rem;font-weight:700;color:var(--ink);margin-top:.2rem;letter-spacing:-.02em;}
+.metric__delta{font-size:.82rem;margin-top:.2rem;font-family:var(--font-mono);} .metric__delta.up{color:var(--green);} .metric__delta.down{color:var(--red);}
+.metric__sparkline{margin-top:.5rem;height:30px;}
+.chart-card{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);margin-bottom:var(--space-4);}
+.chart-card__header{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3);}
+.chart-card__title{font-weight:600;font-size:.95rem;} .chart-card__legend{display:flex;gap:1rem;font-size:.8rem;color:var(--ink-soft);}
+.chart-card__legend span{display:flex;align-items:center;gap:.3em;} .chart-card__legend .dot{width:8px;height:8px;border-radius:2px;}
+.chart-area{height:240px;background:var(--bg-2);border-radius:var(--radius-sm);position:relative;overflow:hidden;}
+.data-table{width:100%;border-collapse:collapse;font-size:.88rem;}
+.data-table th{text-align:left;padding:.6em .8em;font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);letter-spacing:.04em;border-bottom:1px solid var(--line);font-weight:500;}
+.data-table td{padding:.7em .8em;border-bottom:1px solid var(--line);color:var(--ink);}
+.data-table tr:hover td{background:var(--bg-2);} .data-table .num{font-family:var(--font-mono);text-align:right;}
+.tag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:600;padding:.15em .5em;border-radius:3px;background:var(--bg-2);color:var(--ink-soft);}
+.tag--green{background:#F0FDF4;color:var(--green);} .tag--red{background:#FEF2F2;color:var(--red);} .tag--amber{background:#FFFBEB;color:var(--amber);}
+.empty-state{text-align:center;padding:var(--space-6) var(--space-4);color:var(--ink-soft);}
+.empty-state__icon{font-size:2rem;margin-bottom:var(--space-2);} .empty-state__title{font-weight:600;color:var(--ink);margin-bottom:.3rem;}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;font-size:.82rem;color:var(--ink-soft);display:flex;justify-content:space-between;}
+@media(max-width:900px){.metrics{grid-template-columns:repeat(2,1fr);}.nav__links{display:none;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Lumina Analytics — ミニマルなデータ分析プラットフォームのデザインシステム。
+  純白背景×単一アクセント(黒)。DM Sans統一フォント+DM Mono。
+  主なコンポーネント: .nav, .filter-bar(.filter-chip.is-active), .metrics(.metric+.metric__sparkline),
+  .chart-card(.chart-card__legend), .chart-area, .data-table(.num右寄せ), .tag--green/--red/--amber, .empty-state
+  body はフィルターバー+メトリクス+チャート+テーブルの組み合わせでダッシュボードを構築する。 -->
+</body>
+</html>

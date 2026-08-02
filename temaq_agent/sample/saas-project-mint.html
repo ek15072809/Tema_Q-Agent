@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flowstate — Project Management Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   DESIGN SYSTEM: "Flowstate"
+   プロジェクト管理ツール。ミントティールをアクセントに、
+   クリーンなホワイト背景で集中力を高める。
+   カンバンカラム、タスクカード、ガントチャート枠、
+   チームアバター、プログレスバーなどPMツール特有のUI。
+
+   Tokens:
+   --bg        : 背景
+   --bg-2      : カンバン列背景
+   --mint      : アクセント(ティールグリーン)
+   --ink       : 本文
+   --ink-soft  : 副次
+   --line      : 罫線
+   ============================================================ */
+:root{
+  --bg:#F8FAFB; --bg-2:#EEF2F4; --mint:#0D9488; --mint-dim:#CCFBF1; --mint-2:#0F766E;
+  --ink:#1A2B2A; --ink-soft:#5C6F6D; --line:#D5DCDE; --white:#FFFFFF;
+  --blue:#0EA5E9; --amber:#F59E0B; --rose:#F43F5E; --violet:#8B5CF6;
+  --font-display:'Plus Jakarta Sans',sans-serif; --font-body:'Inter',sans-serif;
+  --space-1:.4rem; --space-2:.8rem; --space-3:1.6rem; --space-4:2.4rem; --space-5:4rem; --space-6:6rem;
+  --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --container:1280px;
+  --shadow-sm:0 1px 3px rgba(13,148,136,.06);
+}
+*,*::before,*::after{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+h1,h2,h3,h4{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:700;letter-spacing:-.015em;}
+h1{font-size:clamp(1.8rem,3.6vw,2.6rem);line-height:1.15;} h2{font-size:clamp(1.4rem,2.4vw,1.8rem);} h3{font-size:1.05rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--mint);text-decoration:none;} a:hover{text-decoration:underline;}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px;border-radius:4px;} ::selection{background:var(--mint-dim);}
+.app{display:grid;grid-template-columns:60px 240px 1fr;height:100vh;overflow:hidden;}
+.app__rail{background:var(--white);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:var(--space-2);gap:.5rem;}
+.rail__btn{width:40px;height:40px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;color:var(--ink-soft);cursor:pointer;font-size:1.1rem;}
+.rail__btn:hover{background:var(--bg-2);color:var(--ink);} .rail__btn.is-active{background:var(--mint);color:#fff;}
+.sidebar{background:var(--white);border-right:1px solid var(--line);padding:var(--space-3);overflow-y:auto;}
+.sidebar__brand{font-family:var(--font-display);font-weight:800;font-size:1.15rem;margin-bottom:var(--space-3);}
+.sidebar__section{font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);letter-spacing:.06em;margin:var(--space-3) 0 .4rem;font-weight:600;}
+.sidebar__item{display:flex;align-items:center;gap:.6em;padding:.45em .6em;border-radius:var(--radius-sm);color:var(--ink);cursor:pointer;font-size:.88rem;}
+.sidebar__item:hover{background:var(--bg-2);} .sidebar__item.is-active{background:var(--mint-dim);color:var(--mint-2);font-weight:600;}
+.sidebar__item .count{margin-left:auto;font-size:.78rem;color:var(--ink-soft);background:var(--bg-2);padding:.1em .4em;border-radius:99px;}
+.main{overflow-y:auto;padding:var(--space-3) var(--space-4);}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-4);gap:1rem;flex-wrap:wrap;}
+.breadcrumb{font-size:.85rem;color:var(--ink-soft);} .breadcrumb span{cursor:pointer;} .breadcrumb span:hover{color:var(--ink);}
+.topbar__actions{display:flex;gap:.5rem;align-items:center;}
+.avatar-stack{display:flex;} .avatar-stack .avatar{width:28px;height:28px;border-radius:50%;background:var(--mint-dim);border:2px solid var(--white);margin-left:-6px;} .avatar-stack .avatar:first-child{margin-left:0;}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-body);font-weight:600;font-size:.85rem;padding:.5em 1em;border-radius:var(--radius-sm);border:1px solid transparent;cursor:pointer;}
+.btn--primary{background:var(--mint);color:#fff;} .btn--primary:hover{background:var(--mint-2);}
+.btn--secondary{background:var(--white);color:var(--ink);border-color:var(--line);} .btn--secondary:hover{border-color:var(--mint);}
+.btn--icon{background:var(--white);border:1px solid var(--line);width:32px;height:32px;justify-content:center;padding:0;color:var(--ink-soft);}
+.kanban{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-3);}
+.kanban__col{background:var(--bg-2);border-radius:var(--radius-md);padding:var(--space-2);min-height:500px;}
+.kanban__col-header{display:flex;align-items:center;justify-content:space-between;padding:.4em .5em;margin-bottom:.5rem;}
+.kanban__col-title{font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink);display:flex;align-items:center;gap:.4em;}
+.kanban__col-dot{width:8px;height:8px;border-radius:50%;}
+.kanban__col-count{font-size:.75rem;color:var(--ink-soft);background:var(--white);padding:.1em .5em;border-radius:99px;}
+.task-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-sm);padding:.8rem;margin-bottom:.5rem;cursor:pointer;box-shadow:var(--shadow-sm);transition:border-color .15s,transform .15s;}
+.task-card:hover{border-color:var(--mint);transform:translateY(-1px);}
+.task-card__tags{display:flex;gap:.3rem;margin-bottom:.4rem;flex-wrap:wrap;}
+.task-card__title{font-size:.88rem;font-weight:600;margin-bottom:.4rem;line-height:1.3;}
+.task-card__meta{display:flex;align-items:center;justify-content:space-between;font-size:.78rem;color:var(--ink-soft);}
+.task-card__meta-left{display:flex;align-items:center;gap:.5rem;}
+.task-card__due{font-family:var(--font-body);font-size:.78rem;} .task-card__due.urgent{color:var(--rose);}
+.task-card__avatar{width:22px;height:22px;border-radius:50%;background:var(--mint-dim);}
+.progress{height:4px;background:var(--bg-2);border-radius:99px;overflow:hidden;margin-top:.4rem;} .progress__fill{height:100%;background:var(--mint);border-radius:99px;}
+.tag{display:inline-flex;align-items:center;font-size:.68rem;font-weight:600;padding:.15em .5em;border-radius:3px;}
+.tag--blue{background:#E0F2FE;color:var(--blue);} .tag--amber{background:#FEF3C7;color:var(--amber);} .tag--rose{background:#FFE4E6;color:var(--rose);} .tag--violet{background:#EDE9FE;color:var(--violet);} .tag--mint{background:var(--mint-dim);color:var(--mint-2);}
+.gantt{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-3);overflow-x:auto;}
+.gantt__header{display:grid;grid-template-columns:200px repeat(12,1fr);border-bottom:1px solid var(--line);padding-bottom:.4rem;margin-bottom:.4rem;font-size:.72rem;color:var(--ink-soft);font-family:var(--font-body);}
+.gantt__row{display:grid;grid-template-columns:200px repeat(12,1fr);align-items:center;padding:.4rem 0;border-bottom:1px solid var(--line);font-size:.82rem;}
+.gantt__label{color:var(--ink);font-weight:500;}
+.gantt__bar{height:20px;border-radius:4px;background:var(--mint);position:relative;}
+.gantt__bar--blue{background:var(--blue);} .gantt__bar--amber{background:var(--amber);} .gantt__bar--rose{background:var(--rose);}
+.footer{border-top:1px solid var(--line);padding:var(--space-3);text-align:center;font-size:.8rem;color:var(--ink-soft);}
+@media(max-width:900px){.app{grid-template-columns:60px 1fr;}.sidebar{display:none;}.kanban{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Flowstate — プロジェクト管理ツールのデザインシステム。
+  ミントティール×クリーンホワイト。Plus Jakarta Sans見出し+Inter本文。
+  主なコンポーネント: .app(.app__rail+.sidebar+.main 3カラム), .rail__btn.is-active,
+  .sidebar__item(.count), .topbar(.breadcrumb+.avatar-stack), .kanban(.kanban__col+.task-card),
+  .task-card(.task-card__tags+.task-card__meta+.progress), .tag--blue/--amber/--rose/--violet/--mint,
+  .gantt(.gantt__header+.gantt__row+.gantt__bar)
+  body はレール+サイドバー+メインの3カラムでカンバン/ガントチャート画面を構築する。 -->
+</body>
+</html>

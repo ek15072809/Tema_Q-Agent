@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trailhead — Adventure Tour Design System</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F8F5F0;--bg-2:#FFFFFF;--ink:#1A2B1A;--ink-soft:#5A6B5A;--forest:#2D5A3D;--forest-dim:#D5E5D8;--orange:#E85D2C;--line:#D5D0C5;--white:#FFFFFF;--font-display:'Archivo',sans-serif;--font-body:'Inter',sans-serif;--space-1:.4rem;--space-2:.8rem;--space-3:1.6rem;--space-4:2.4rem;--space-5:4rem;--radius-sm:4px;--radius-md:8px;--container:1100px;}
+*,*::before,*::after{box-sizing:border-box;}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+h1,h2,h3{font-family:var(--font-display);color:var(--ink);margin:0 0 var(--space-3);font-weight:800;letter-spacing:-.02em;text-transform:uppercase;}
+h1{font-size:clamp(2.2rem,4.4vw,3.2rem);line-height:1.1;}h2{font-size:1.4rem;}h3{font-size:1rem;}
+p{margin:0 0 var(--space-3);color:var(--ink-soft);}
+a{color:var(--orange);text-decoration:none;}:focus-visible{outline:2px solid var(--forest);outline-offset:2px;}::selection{background:var(--forest-dim);}
+.container{max-width:var(--container);margin:0 auto;padding:0 var(--space-4);}.section{padding:var(--space-5) 0;}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:var(--space-3) 0;}.nav__logo{font-family:var(--font-display);font-weight:900;font-size:1.2rem;}.nav__links{display:flex;gap:var(--space-3);list-style:none;margin:0;padding:0;font-size:.88rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;}.nav__links a{color:var(--ink);}
+.btn{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-display);font-weight:700;font-size:.88rem;text-transform:uppercase;padding:.7em 1.6em;border-radius:var(--radius-sm);border:none;cursor:pointer;}.btn--primary{background:var(--orange);color:#fff;}.btn--primary:hover{background:#D04A1A;}.btn--forest{background:var(--forest);color:#fff;}
+.tour-card{background:var(--white);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;}
+.tour-card__image{aspect-ratio:4/3;background:linear-gradient(135deg,var(--forest),var(--forest-dim));position:relative;}.tour-card__difficulty{position:absolute;top:.6em;left:.6em;background:var(--orange);color:#fff;font-family:var(--font-display);font-weight:700;font-size:.7rem;padding:.2em .5em;text-transform:uppercase;}
+.tour-card__body{padding:var(--space-3);}.tour-card__title{font-family:var(--font-display);font-weight:700;font-size:1.1rem;text-transform:none;letter-spacing:0;}.tour-card__meta{display:flex;gap:1rem;font-size:.82rem;color:var(--ink-soft);margin-top:.3rem;}
+.tour-card__price{font-family:var(--font-display);font-weight:800;font-size:1.2rem;color:var(--forest);}
+.tag{display:inline-flex;font-size:.72rem;font-weight:700;padding:.2em .5em;border-radius:2px;text-transform:uppercase;}.tag--hard{background:#FFE0D6;color:var(--orange);}.tag--medium{background:#FFF3D1;color:#B8860B;}.tag--easy{background:var(--forest-dim);color:var(--forest);}
+.footer{border-top:1px solid var(--line);padding:var(--space-4) 0;text-align:center;font-size:.82rem;color:var(--ink-soft);}
+</style>
+</head>
+<body>
+<!-- LLM-MEMO: Trailhead — アドベンチャーツアーのデザインシステム。フォレストグリーン×オレンジ。Archivo大文字+Inter。
+  主なコンポーネント: .tour-card(4:3画像+difficulty badge+title+meta+price), .tag--hard/--medium/--easy
+  body はヒーロー+ツアーカードグリッドでアウトドアツアーサイトを構築する。 -->
+</body>
+</html>

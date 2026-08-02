@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notion Workspace Clone</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Inter',sans-serif;background:#fff;color:#37352f;font-size:15px;height:100vh;overflow:hidden;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.layout{display:grid;grid-template-columns:240px 1fr;height:100vh;}
+.sidebar{background:#fbfbfa;border-right:1px solid #e9e9e7;padding:.5rem;display:flex;flex-direction:column;overflow-y:auto;}
+.sidebar__header{padding:.5rem;display:flex;align-items:center;gap:.5em;cursor:pointer;}.sidebar__avatar{width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,#4F46E5,#7C3AED);}.sidebar__name{font-weight:600;font-size:.9rem;}
+.sidebar__section{padding:.5rem;}.sidebar__section-title{font-size:.72rem;color:#9b9a97;font-weight:600;text-transform:uppercase;letter-spacing:.05em;padding:.5em;}
+.sidebar__item{display:flex;align-items:center;gap:.5em;padding:.4em .5em;border-radius:4px;cursor:pointer;color:#37352f;font-size:.88rem;}.sidebar__item:hover{background:rgba(0,0,0,.04);}.sidebar__item.is-active{background:rgba(0,0,0,.06);font-weight:500;}.sidebar__icon{width:16px;text-align:center;color:#9b9a97;}
+.main{overflow-y:auto;padding:3rem 6rem;}
+.breadcrumb{font-size:.85rem;color:#9b9a97;margin-bottom:.5rem;}.breadcrumb span{cursor:pointer;}.breadcrumb span:hover{color:#37352f;}
+.page-title{font-size:2.4rem;font-weight:700;margin-bottom:1rem;}
+.page-meta{display:flex;gap:1rem;color:#9b9a97;font-size:.82rem;margin-bottom:2rem;padding-bottom:1rem;border-bottom:1px solid #e9e9e7;}
+.block{padding:.3em 0;display:flex;align-items:flex-start;gap:.5em;min-height:1.8em;}.block__handle{opacity:0;color:#9b9a97;cursor:grab;}.block:hover .block__handle{opacity:1;}
+.block__icon{color:#9b9a97;}.block__text{flex:1;line-height:1.6;}
+.block--h1 .block__text{font-size:1.8rem;font-weight:700;padding:.5em 0;}.block--h2 .block__text{font-size:1.4rem;font-weight:600;padding:.4em 0;}
+.block--bulleted{padding-left:.5rem;}.block--bulleted .block__icon::before{content:'-';}
+.block--todo .block__icon{width:16px;height:16px;border:1.5px solid #9b9a97;border-radius:3px;cursor:pointer;}.block--todo.is-done .block__icon{background:#4F46E5;border-color:#4F46E5;color:#fff;}.block--todo.is-done .block__text{text-decoration:line-through;color:#9b9a97;}
+.block--callout{background:#f7f6f3;border-radius:6px;padding:1em;display:flex;gap:.8em;}
+@media(max-width:900px){.layout{grid-template-columns:1fr;}.sidebar{display:none;}.main{padding:2rem 1.5rem;}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar__header"><div class="sidebar__avatar"></div><div class="sidebar__name">Margaret's Workspace</div></div>
+    <div class="sidebar__section"><div class="sidebar__section-title">Private</div>
+      <div class="sidebar__item"><span class="sidebar__icon">S</span>Search</div><div class="sidebar__item"><span class="sidebar__icon">H</span>Home</div><div class="sidebar__item"><span class="sidebar__icon">I</span>Inbox</div><div class="sidebar__item"><span class="sidebar__icon">G</span>Settings</div></div>
+    <div class="sidebar__section"><div class="sidebar__section-title">Favorites</div>
+      <div class="sidebar__item is-active"><span class="sidebar__icon">D</span>Q4 Planning</div><div class="sidebar__item"><span class="sidebar__icon">D</span>Roadmap 2026</div><div class="sidebar__item"><span class="sidebar__icon">D</span>Meeting Notes</div></div>
+    <div class="sidebar__section"><div class="sidebar__section-title">Shared</div>
+      <div class="sidebar__item"><span class="sidebar__icon">D</span>Engineering Wiki</div><div class="sidebar__item"><span class="sidebar__icon">D</span>Metrics Dashboard</div><div class="sidebar__item"><span class="sidebar__icon">D</span>Onboarding</div></div>
+  </aside>
+  <main class="main">
+    <div class="breadcrumb"><span>Engineering</span> <span>></span> <span>Planning</span> <span>></span> <span>Q4 Planning</span></div>
+    <h1 class="page-title">Q4 Planning - Engineering</h1>
+    <div class="page-meta"><span>Last edited 2 hours ago</span><span>by Margaret Chen</span><span>8 comments</span><span>Share</span></div>
+    <div class="block block--callout"><span class="block__icon">i</span><div class="block__text">This document outlines our engineering priorities for Q4 2026. Please add comments by Friday EOD.</div></div>
+    <div class="block block--h1"><span class="block__handle">+</span><span class="block__text">Goals</span></div>
+    <div class="block block--bulleted"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Ship v4.0 of the platform by end of November</span></div>
+    <div class="block block--bulleted"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Reduce p95 latency from 142ms to under 80ms</span></div>
+    <div class="block block--bulleted"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Complete SOC 2 Type II audit (target: December 15)</span></div>
+    <div class="block block--h1"><span class="block__handle">+</span><span class="block__text">Key Initiatives</span></div>
+    <div class="block block--h2"><span class="block__handle">+</span><span class="block__text">1. Platform v4.0</span></div>
+    <div class="block block--todo is-done"><span class="block__handle">+</span><span class="block__icon">v</span><span class="block__text">Architecture review (Sept 20)</span></div>
+    <div class="block block--todo is-done"><span class="block__handle">+</span><span class="block__icon">v</span><span class="block__text">Tech spec sign-off (Sept 27)</span></div>
+    <div class="block block--todo"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Build phase (Oct 1 - Nov 15)</span></div>
+    <div class="block block--todo"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Migration window (Nov 16-18, weekend)</span></div>
+    <div class="block block--h2"><span class="block__handle">+</span><span class="block__text">2. Performance</span></div>
+    <div class="block block--bulleted"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Profile the current hot paths using new tracing infrastructure</span></div>
+    <div class="block block--bulleted"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Identify and fix top 3 N+1 queries</span></div>
+    <div class="block block--bulleted"><span class="block__handle">+</span><span class="block__icon"></span><span class="block__text">Add connection pooling to read replicas</span></div>
+  </main>
+</div>
+<script>
+document.querySelectorAll('.sidebar__item').forEach(i=>i.addEventListener('click',()=>{document.querySelectorAll('.sidebar__item').forEach(x=>x.classList.remove('is-active'));i.classList.add('is-active');}));
+document.querySelectorAll('.block--todo').forEach(t=>t.addEventListener('click',e=>{if(e.target.closest('.block__icon')||e.target.closest('.block__text')){t.classList.toggle('is-done');const icon=t.querySelector('.block__icon');icon.textContent=t.classList.contains('is-done')?'v':'';}}));
+</script>
+</body>
+</html>

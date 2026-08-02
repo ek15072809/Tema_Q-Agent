@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Portfolio</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B0F1A;--surface:#141926;--ink:#E8ECF2;--ink-soft:#7A8499;--green:#10B981;--red:#EF4444;--amber:#F59E0B;--line:#2A3144;--font-body:'Inter',sans-serif;--font-mono:'JetBrains Mono',monospace;--radius:12px;}
+*{box-sizing:border-box;margin:0;padding:0;}body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-size:14px;}@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;}}
+.layout{display:grid;grid-template-columns:220px 1fr;min-height:100vh;}.sidebar{background:var(--surface);border-right:1px solid var(--line);padding:1rem;}.sidebar__brand{font-weight:800;font-size:1.1rem;margin-bottom:1.5rem;color:var(--green);}.sidebar__item{padding:.6rem .8rem;border-radius:6px;color:var(--ink-soft);cursor:pointer;font-size:.9rem;margin-bottom:.2rem;}.sidebar__item:hover{background:var(--bg);}.sidebar__item.is-active{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green);}
+.main{padding:1.5rem 2rem;}.topbar{display:flex;justify-content:space-between;margin-bottom:1.5rem;}h1{font-size:1.4rem;}.btn{background:var(--green);color:#fff;border:none;padding:.5em 1.2em;border-radius:6px;font-weight:600;cursor:pointer;}
+.portfolio-summary{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem;margin-bottom:1.5rem;}.portfolio-summary__label{font-family:var(--font-mono);font-size:.75rem;color:var(--ink-soft);text-transform:uppercase;}.portfolio-summary__value{font-family:var(--font-mono);font-size:2.5rem;font-weight:700;margin:.3rem 0;}.portfolio-summary__change{color:var(--green);font-family:var(--font-mono);}
+.holdings{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}.holdings__header{padding:1rem 1.5rem;border-bottom:1px solid var(--line);font-weight:600;}table{width:100%;border-collapse:collapse;}th{text-align:left;padding:.7em 1.5em;font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;color:var(--ink-soft);border-bottom:1px solid var(--line);}td{padding:.8em 1.5em;border-bottom:1px solid var(--line);}tr:hover td{background:var(--bg);}
+.coin-icon{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:.7rem;color:#fff;margin-right:.5rem;vertical-align:middle;}.btc{background:#F7931A;}.eth{background:#627EEA;}.sol{background:#9945FF;}.usdc{background:#2775CA;}
+.change{font-family:var(--font-mono);font-weight:600;}.change.up{color:var(--green);}.change.down{color:var(--red);}
+@media(max-width:900px){.layout{grid-template-columns:1fr;}.sidebar{display:none;}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"><div class="sidebar__brand">Portfolio</div><div class="sidebar__item is-active">Overview</div><div class="sidebar__item">Holdings</div><div class="sidebar__item">Transactions</div><div class="sidebar__item">Settings</div></aside>
+  <main class="main">
+    <div class="topbar"><h1>My Portfolio</h1><button class="btn">Buy / Sell</button></div>
+    <div class="portfolio-summary"><div class="portfolio-summary__label">Total Balance</div><div class="portfolio-summary__value">$48,294.12</div><div class="portfolio-summary__change">+$2,184.30 (+4.7%) 24h</div></div>
+    <div class="holdings"><div class="holdings__header">Holdings</div>
+      <table><thead><tr><th>Asset</th><th>Amount</th><th>Value</th><th>24h</th></tr></thead><tbody>
+        <tr><td><span class="coin-icon btc">BTC</span>Bitcoin</td><td>0.8421</td><td>$34,128</td><td class="change up">+5.2%</td></tr>
+        <tr><td><span class="coin-icon eth">ETH</span>Ethereum</td><td>4.218</td><td>$10,247</td><td class="change up">+3.1%</td></tr>
+        <tr><td><span class="coin-icon sol">SOL</span>Solana</td><td>48.20</td><td>$2,184</td><td class="change down">-2.4%</td></tr>
+        <tr><td><span class="coin-icon usdc">USDC</span>USD Coin</td><td>1,735</td><td>$1,735</td><td class="change">0.0%</td></tr>
+      </tbody></table>
+    </div>
+  </main>
+</div>
+<script>
+setInterval(()=>{document.querySelectorAll('.change.up').forEach(e=>{const v=parseFloat(e.textContent);const n=(v+(Math.random()-.5)*.4).toFixed(1);e.textContent='+'+n+'%';});},3000);
+document.querySelectorAll('.sidebar__item').forEach(i=>i.addEventListener('click',()=>{document.querySelectorAll('.sidebar__item').forEach(x=>x.classList.remove('is-active'));i.classList.add('is-active');}));
+</script>
+</body>
+</html>
