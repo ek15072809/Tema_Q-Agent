@@ -2,7 +2,7 @@
 
 # Tema_Q-Agent
 
- **Agent tool for Avant-garde coding**
+ **Agent for Avant-Garde searching, writing, coding and so on**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
@@ -341,7 +341,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
 ```bibtex
 @software{temaq_agent2026,
   author  = {ek15072809},
-  title   = {Tema_Q-Agent: A Single-Purpose, Local-First AI Coding Agent Powered by llama.cpp},
+  title   = {Tema_Q-Agent: Agent for Avant-Garde searching, writing, coding and so on},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
   version = {14.1.0}
