@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-11.1.1-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-14.1.0-informational.svg)](temaq_agent/__init__.py)
 
 Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, MCP client support, hooks, checkpoints/undo, persistent memory, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
@@ -16,6 +16,7 @@ Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-co
 [Usage](#usage) •
 [Configuration](#configuration) •
 [Slash Commands](#slash-commands) •
+[Skills](#skills) •
 [Architecture](#architecture) •
 [Security](#security-mode) •
 [Citation](#citation) •
@@ -59,6 +60,7 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 - **Compatibility flags** — `--nomemory` disables the `memory` tool, `--no-mcp` / `--no-checkpoints` / `--no-hooks` disable the corresponding subsystem, and `--v9.0.0` reproduces the pre-config-file, pre-MCP/hooks/checkpoints tool set and behavior exactly, for cases where one of these subsystems needs to be ruled out.
 - **Bundled sample templates** — the `read`/`edit`/`list` tools can browse and copy from a set of read-only starter HTML templates under `sample/` without ever mutating the originals.
 - **Project rules** — drop an `AGENTS.md` into your workspace (or `~/.temaq/AGENTS.md` globally) to give the agent persistent project-specific instructions.
+- **Skills** — Claude-compatible skills stored in a `skill/` directory. Each skill is a folder with a `SKILL.md` (YAML frontmatter + Markdown body). Skills auto-invoke when the model decides a task matches a skill's description, or can be activated explicitly with `/<skill_name>`. Skills not found locally are fetched automatically from the `Tema_Q-Agent-skill` repo `https://github.com/ek15072809/Tema_Q-Agent-skill`.
 
 ## Architecture
 
@@ -84,6 +86,7 @@ Tema_Q-Agent/
 │   ├── session.py             # session persistence
 │   ├── subagent.py            # sub-agent (task tool) dispatch
 │   ├── rules.py               # AGENTS.md project-rule loader
+│   ├── skills.py              # Claude-compatible skill discovery / fetch
 │   ├── thinking.py            # strips model-emitted reasoning from visible output
 │   ├── mcp_client.py          # MCP client (stdio / sse / http transports)
 │   ├── hooks.py               # pre/post tool & LLM shell-command hooks
@@ -258,6 +261,55 @@ Unknown keys are kept but ignored, so the schema is forward-compatible.
 | `/snippet` | List saved snippets |
 | `/checkpoint` | Show recent checkpoint history |
 | `/repomap` | Print a compact repo map (file + symbol tree) |
+| `/skills` | List installed skills ; type `/<skill_name>` to use one |
+
+## Skills
+
+v14.0.0 introduces **Claude-compatible skills** — reusable instruction sets the agent loads on demand. Skills are simpler to set up than MCP servers: just drop a folder into the `skill/` directory.
+
+### Directory layout
+
+Create a `skill/` directory at your project (workspace) root. Each sub-directory is one skill, identified by its folder name:
+
+```
+<workspace>/
+└── skill/
+    └── pr-review/
+        └── SKILL.md
+```
+
+Here `pr-review` is the skill name. A `SKILL.md` file has YAML frontmatter and a Markdown body:
+
+```markdown
+---
+name: pr-review
+description: Use this skill when the user asks to review a pull request or check code quality before merging.
+---
+
+# PR Review Skill
+
+1. Read the diff with `git(operation=diff)`.
+2. Check for ...
+3. Summarize findings ...
+```
+
+The `description` field is shown to the model in the system prompt so it can decide when a skill is relevant. The body is the full instruction set the model follows once the skill is activated.
+
+### Three ways to use a skill
+
+1. **Auto-invoke (default).** The system prompt lists every installed skill with its description. When the user's task matches, the model reads `skill/<name>/SKILL.md` with the built-in `read` tool and follows the instructions — no command needed.
+
+2. **Explicit slash command.** Type `/<skill_name>` in the prompt. The skill content is loaded into the system prompt for the rest of the session. Append a prompt to run it immediately: `/pr-review review the latest commit`.
+
+3. **On-demand fetch.** If `/<skill_name>` refers to a skill not present locally, the agent downloads it automatically from the `Tema_Q-Agent-skill` repo `https://github.com/ek15072809/Tema_Q-Agent-skill` within Python, before any LLM call, and installs it into `skill/<skill_name>/`.
+
+### Claude directory skills
+
+Skill file groups downloaded from `https://claude.ai/directory/skills/` can be imported directly — drop the folder into `skill/` and it works, as long as the skill does not require Claude account authentication.
+
+### `/skills` command
+
+Typing `/skills` lists all installed skills (name, description, path) and shows how many are active in the current session.
 
 ## Security Mode
 
@@ -292,7 +344,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: A Single-Purpose, Local-First AI Coding Agent Powered by llama.cpp},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {11.1.1}
+  version = {14.1.0}
 }
 ```
 

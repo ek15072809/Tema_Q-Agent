@@ -57,6 +57,9 @@ SLASH_COMMANDS: Dict[str, str] = {
     "/workspace":"show / open the workspace directory",
     "/auto":     "toggle auto-approve-all mode on/off",
     "/about":    "print version & config",
+    # v12.0.0: skill management.  Individual skills are also invocable
+    # as /<skill_name>.
+    "/skills":   "list installed skills (or type /<skill_name> to use one)",
 }
 
 
@@ -227,8 +230,20 @@ class TemaQCUI:
             self._toggle_auto()
         elif cmd == "/about":
             self._about()
+        # v12.0.0: /skills lists installed skills.
+        elif cmd == "/skills":
+            self._show_skills()
         else:
-            self.console.print(f"[red]unknown command: {cmd}  (try /help)[/]")
+            # v12.0.0: try to interpret the command as a skill name.
+            from .skills import try_activate_skill
+            is_skill, remaining = try_activate_skill(
+                cmd, arg, self.runtime, self.console,
+            )
+            if is_skill:
+                if remaining:
+                    self._handle_user_input(remaining)
+            else:
+                self.console.print(f"[red]unknown command: {cmd}  (try /help)[/]")
         return False
 
     def _show_help(self) -> None:
@@ -410,3 +425,14 @@ class TemaQCUI:
             f"allow_all  : {'on' if self.runtime.permission.allow_all else 'off'}",
             title="about", border_style="cyan",
         ))
+
+    # v12.0.0: skill listing.
+
+    def _show_skills(self) -> None:
+        from .skills import list_skills_text
+        body = list_skills_text(self.runtime.workspace)
+        active = getattr(self.runtime, "_active_skills", []) or []
+        if active:
+            body += "\n\n[bold green]Active skills this session:[/]"
+            body += f"\n  [green]{len(active)}[/] skill(s) loaded into the system prompt."
+        self.console.print(Panel(body, title="skills", border_style="cyan"))

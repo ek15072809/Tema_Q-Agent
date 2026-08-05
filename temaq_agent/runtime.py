@@ -195,6 +195,12 @@ class AgentRuntime:
         self.show_token_footer = show_token_footer
         # Files modified during this session (for repo-map priority).
         self._touched_files: List[str] = []
+        # v12.0.0: active skills (user-invoked via /<skill_name>).  Each
+        # entry is the formatted skill content string.  These are
+        # appended to ``full_system`` dynamically by ``_refresh_skills``
+        # so they appear in every subsequent LLM call's system prompt.
+        self._active_skills: List[str] = []
+        self._base_system: Optional[str] = None
 
         sys_parts = [agent.system_prompt]
         sys_parts.append(
@@ -727,6 +733,23 @@ class AgentRuntime:
 
     def step(self, user_text: str, console: Console) -> str:
         """Run a full turn: append user msg, loop tool calls, return final text."""
+        # v12.0.0: if the prompt is a /<skill_name> command (e.g. via
+        # --prompt), resolve it before running the turn.  This lets
+        # skills work in non-interactive mode.  Interactive CUIs handle
+        # slash commands in their own _handle_slash before calling step,
+        # so this is mostly a no-op there -- but it also catches the
+        # PermissionRedirect path where a typed slash command reaches
+        # step() directly.
+        if user_text and user_text.lstrip().startswith("/"):
+            from .skills import resolve_inline_skill
+            resolved = resolve_inline_skill(user_text, self, console)
+            if resolved is None:
+                # Skill activated with no remaining prompt; nothing to run.
+                return ""
+            user_text = resolved
+            if not user_text.strip():
+                return ""
+
         # v11.1.0: reset ALL per-turn state FIRST, before anything else.
         # This guarantees that every new user prompt (including
         # PermissionRedirect prompts) starts with a fresh tool-call

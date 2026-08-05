@@ -306,6 +306,17 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
         context_keep_recent=context_keep_recent,
         show_token_footer=show_token_footer,
     )
+    # v12.0.0: append the skills index to the system prompt so the
+    # model knows which skills are available for auto-invoke.  In
+    # --v9.0.0 compat mode this is skipped (skills are a v12 feature).
+    if not v9_compat:
+        try:
+            from .skills import build_skills_index
+            skills_idx = build_skills_index(workspace)
+            if skills_idx:
+                runtime.full_system += "\n" + skills_idx
+        except Exception:
+            pass
     ACTIVE_RUNTIME[0] = runtime
     return runtime
 
@@ -386,6 +397,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         web_runtime.context_keep_recent = getattr(runtime, "context_keep_recent", 8)
         web_runtime.show_token_footer = getattr(runtime, "show_token_footer", True)
         web_runtime._touched_files = getattr(runtime, "_touched_files", [])
+        # v12.0.0: propagate the skills-augmented system prompt and
+        # active-skill state to the web runtime so skills work in
+        # --server mode too.
+        web_runtime.full_system = getattr(runtime, "full_system", web_runtime.full_system)
+        web_runtime._active_skills = list(getattr(runtime, "_active_skills", []))
+        web_runtime._base_system = getattr(runtime, "_base_system", None)
         ACTIVE_RUNTIME[0] = web_runtime
 
         agents = builtin_agents()

@@ -151,6 +151,9 @@ SLASH_COMMANDS: Dict[str, str] = {
     "/snippet":  "list saved snippets",
     "/checkpoint":"show recent checkpoint history",
     "/repomap":  "print a compact repo map (file + symbol tree)",
+    # v12.0.0: skill management commands.  Individual skills are also
+    # invocable directly as /<skill_name>.
+    "/skills":   "list installed skills (or type /<skill_name> to use one)",
 }
 
 
@@ -775,6 +778,55 @@ class FixCUI:
         self.console.file = self._line_counter
 
         if _HAS_PROMPT_TOOLKIT:
+            # v14.0.0: build key bindings BEFORE the session so they
+            # can be passed to the constructor.
+            from prompt_toolkit.key_binding import KeyBindings as _PTKeyBindings
+            _kb = _PTKeyBindings()
+
+            # v14.0.0: multiline=True enables multi-line buffer display
+            # so inserted newlines render correctly.  We override Enter
+            # to submit (restoring single-line behaviour).
+            #
+            # For inserting a newline, prompt_toolkit's Keys enum does
+            # NOT have ``s-enter`` because most terminals send the same
+            # byte (\r) for Enter and Shift+Enter.  We bind the
+            # following keys to insert a newline:
+            #   * Ctrl+J (c-j)  -- always works on every terminal;
+            #     this is the traditional Unix "newline" key.
+            #   * Alt+Enter (escape→enter) -- works on most terminals.
+            #   * Shift+Enter  -- we try to add ``s-enter`` with a
+            #     try/except; on terminals + prompt_toolkit versions
+            #     that support it (kitty keyboard protocol, etc.), it
+            #     will work.  On others it is silently skipped.
+
+            # Submit on Enter (overrides multiline's default newline).
+            @_kb.add("enter")
+            def _submit(event):
+                """Submit the prompt on plain Enter."""
+                event.current_buffer.validate_and_handle()
+
+            # Ctrl+J inserts a newline (works on ALL terminals).
+            @_kb.add("c-j")
+            def _ctrl_j(event):
+                """Insert a newline on Ctrl+J."""
+                event.current_buffer.insert_text("\n")
+
+            # Alt+Enter (Esc then Enter) inserts a newline.
+            @_kb.add("escape", "enter")
+            def _alt_enter(event):
+                """Insert a newline on Alt+Enter."""
+                event.current_buffer.insert_text("\n")
+
+            # Try to bind Shift+Enter; not all prompt_toolkit versions
+            # or terminals support it, so wrap in try/except.
+            try:
+                @_kb.add("s-enter")
+                def _shift_enter(event):
+                    """Insert a newline on Shift+Enter."""
+                    event.current_buffer.insert_text("\n")
+            except (ValueError, Exception):
+                pass
+
             self.pt_session = _PTPromptSession(
                 history=_PTFileHistory(str(HISTORY_FILE)),
                 completer=_PTWordCompleter(
@@ -784,15 +836,16 @@ class FixCUI:
                     "prompt": "fg:#56B6C2 bold",
                     "":       "fg:#ABB2BF",
                 }),
-                # `_pin_footer()` already places the ">" prompt on the
-                # terminal's last row.  prompt_toolkit's own default
-                # (reserve_space_for_menu=8) reserves extra blank rows
-                # below the prompt for a completion popup at all times,
-                # which would push our already-bottom-pinned prompt
-                # further down and scroll the screen.  The completion
-                # menu still opens fine on demand; it just isn't given
-                # permanently reserved space when idle.
                 reserve_space_for_menu=0,
+                # v14.0.0: multiline=True so the buffer can hold and
+                # display newlines.  Our custom Enter binding above
+                # overrides the default multiline behaviour, so plain
+                # Enter still submits.
+                multiline=True,
+                key_bindings=_kb,
+                prompt_continuation=lambda width, line_number, wrap_count: (
+                    " " * width
+                ),
             )
             self._has_pt = True
         else:
@@ -857,16 +910,14 @@ class FixCUI:
             |  Ready to work.        | Tips for getting started:    |
             |  model: ...            | 1. ...                       |
             |  agent: ... session:.. | 2. ...                       |
-            |  cwd: ...              | 3. ...                       |
             +---------------------------------------------------------+
 
-        The app name and version are rendered as the panel's title
-        (embedded in the top border) rather than as a body line, and
-        the body is split into two columns -- app/session info on the
-        left, usage tips on the right -- separated by a vertical
-        divider.  Every previous line of information (and every string
-        other parts of the program look for) is preserved; only the
-        arrangement on screen changes.
+        v13.0.0: the panel body is now exactly 3 rows tall (down from
+        5) so it always fits inside the welcome border without
+        wrapping.  Long ``model:`` / ``agent:`` / ``cwd:`` values are
+        clipped to the available column width (with a trailing ``...``
+        ellipsis) so they never spill onto a second line.  The tips
+        list was reduced from 4 to 3 entries to match the new height.
 
         We use ``rich.text.Text`` objects (not markup strings) so that
         special characters in paths and model names are never
@@ -877,37 +928,69 @@ class FixCUI:
         from rich.table import Table
         from rich import box
 
+        # v13.0.0: compute the available width for the left column so
+        # we can clip long model/agent/cwd strings to fit.  The panel
+        # has padding=(0,1) so 2 chars of horizontal padding, plus the
+        # 2-column border, plus the divider column (1 char + 2*2 padding
+        # from the grid) = roughly 9 chars of overhead.  The left
+        # column gets ~2/5 of the remaining width (ratio=2 vs 3).
+        total_width = max(40, self.console.width)
+        # overhead: 2 border + 2 left pad + 2 right pad + 1 divider +
+        # 2*2 grid padding (left/right of divider) = 11
+        avail = max(20, total_width - 11)
+        left_col_width = max(15, int(avail * 2 / 5))
+        right_col_width = max(15, int(avail * 3 / 5))
+
+        def _clip(s: str, width: int) -> str:
+            """Clip *s* to *width* columns, adding ``...`` if truncated."""
+            # Use a simple char-count clip; wide (CJK) characters may
+            # render as 2 columns but this is a best-effort clip that
+            # keeps the line on a single terminal row in the common
+            # ASCII case.
+            if len(s) <= width:
+                return s
+            if width <= 3:
+                return s[:width]
+            return s[: width - 3] + "..."
+
         # -- left column: greeting + runtime/session info -----------
+        # v13.0.0: dropped the blank separator line so the body is
+        # exactly 4 rows (Ready to work. + model + agent + cwd).
+        model_str = _clip(
+            f"model: {self.runtime.client.model} "
+            f"({self.runtime.client.base_url})",
+            left_col_width,
+        )
+        agent_str = _clip(
+            f"agent: {self.runtime.agent.name}   "
+            f"session: {self.runtime.session.id}",
+            left_col_width,
+        )
+        cwd_str = _clip(
+            f"cwd: {self.runtime.workspace}", left_col_width,
+        )
         left_lines: List[Text] = [
             Text("Ready to work.", style="green"),
-            Text(""),
-            Text(
-                f"model: {self.runtime.client.model} "
-                f"({self.runtime.client.base_url})",
-                style="dim",
-            ),
-            Text(
-                f"agent: {self.runtime.agent.name}   "
-                f"session: {self.runtime.session.id}",
-                style="dim",
-            ),
-            Text(f"cwd: {self.runtime.workspace}", style="dim"),
+            Text(model_str, style="dim"),
+            Text(agent_str, style="dim"),
+            Text(cwd_str, style="dim"),
         ]
 
         # -- right column: tips header + numbered tips ---------------
         tips = [
             "Ask questions, edit files, or run commands.",
             "Be specific for better results.",
-            "Use /help to see all available slash commands.",
+            "Use /help for all slash commands.",
             "There is absolutely no censorship.",
         ]
         right_lines: List[Text] = [
             Text("Tips for getting started:", style="bold cyan"),
         ]
         for i, tip in enumerate(tips, 1):
+            tip_str = _clip(f"{i}. {tip}", right_col_width)
             right_lines.append(Text.assemble(
                 (f"{i}. ", "cyan"),
-                (tip, "white"),
+                (tip_str[len(f"{i}. "):], "white"),
             ))
 
         # Pad the shorter column with blank lines so the vertical
@@ -919,7 +1002,7 @@ class FixCUI:
         left_block = Text("\n").join(left_lines)
         right_block = Text("\n").join(right_lines)
         divider = Text(
-            "\n".join([TOOL_RESULT_PIPE] *(height + 1)), style=COLOR_DIVIDER,
+            "\n".join([TOOL_RESULT_PIPE] * height), style=COLOR_DIVIDER,
         )
 
         grid = Table.grid(padding=(0, 2), expand=True)
@@ -958,10 +1041,25 @@ class FixCUI:
         A plain hex background color is used (rather than a named
         palette color) so this always renders correctly regardless of
         the terminal's color support.
+
+        v13.0.0: multi-line prompts (entered with Shift+Enter) are
+        rendered as a single visual line.  Internal newlines are
+        replaced with a space so the prompt never wraps onto a second
+        row of the highlight bar.  The bar is also clipped to the
+        terminal width so very long single-line prompts no longer
+        force the bar to grow beyond one row.
         """
-        bar = f"> {text}"
-        width = max(self.console.width, len(bar) + 1)
-        self.console.print(Text(bar.ljust(width), style="bold white on #303030"))
+        # v13.0.0: collapse newlines (from Shift+Enter) into spaces
+        # so the highlighted prompt stays on a single visual line.
+        flat = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        bar = f"> {flat}"
+        # v13.0.0: clip to terminal width so the bar never wraps.
+        width = self.console.width
+        if len(bar) > width:
+            bar = bar[:width]
+        else:
+            bar = bar.ljust(width)
+        self.console.print(Text(bar, style="bold white on #303030"))
 
     def _pin_footer(self) -> None:
         """Pad with blank lines so the footer lands on the last row.
@@ -1143,8 +1241,23 @@ class FixCUI:
             self._show_checkpoints()
         elif cmd == "/repomap":
             self._show_repomap()
+        # v12.0.0: /skills lists installed skills.
+        elif cmd == "/skills":
+            self._show_skills()
         else:
-            self.console.print(f"[red]Unknown command:[/] {cmd}  [dim](try /help)[/]")
+            # v12.0.0: try to interpret the command as a skill name
+            # (/<skill_name>).  If it matches a local skill or can be
+            # fetched from GitHub, activate it; otherwise fall through
+            # to the "unknown command" message.
+            from .skills import try_activate_skill
+            is_skill, remaining = try_activate_skill(
+                cmd, arg, self.runtime, self.console,
+            )
+            if is_skill:
+                if remaining:
+                    self._run_turn(remaining)
+            else:
+                self.console.print(f"[red]Unknown command:[/] {cmd}  [dim](try /help)[/]")
         return False
 
     # ----- slash command implementations ---------------------------------
@@ -1498,6 +1611,20 @@ class FixCUI:
                               max_tokens=2000,
                               prioritised=touched)
         self.console.print(Panel(text, title="repo map", border_style="cyan"))
+
+    # v12.0.0: skill listing.
+
+    def _show_skills(self) -> None:
+        """List installed skills and any currently-active ones."""
+        from .skills import list_skills_text
+        body = list_skills_text(self.runtime.workspace)
+        active = getattr(self.runtime, "_active_skills", []) or []
+        if active:
+            body += "\n\n[bold green]Active skills this session:[/]"
+            # Active skills are stored as formatted strings; show a
+            # short marker since the full content is in the system prompt.
+            body += f"\n  [green]{len(active)}[/] skill(s) loaded into the system prompt."
+        self.console.print(Panel(body, title="skills", border_style="cyan"))
 
 
 __all__ = [

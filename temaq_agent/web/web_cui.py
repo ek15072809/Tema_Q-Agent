@@ -698,11 +698,24 @@ class WebCUI:
             self._toggle_auto()
         elif cmd == "/about":
             self._about()
+        # v12.0.0: /skills lists installed skills.
+        elif cmd == "/skills":
+            self._show_skills()
         else:
-            self.console.print(
-                f"[red]Unknown command:[/] {cmd}  [dim](try /help)[/]"
+            # v12.0.0: try to interpret the command as a skill name.
+            from ..skills import try_activate_skill
+            is_skill, remaining = try_activate_skill(
+                cmd, arg, self.runtime, self.console,
             )
-            self._drain()
+            if is_skill:
+                self._drain()
+                if remaining:
+                    self._run_turn(remaining)
+            else:
+                self.console.print(
+                    f"[red]Unknown command:[/] {cmd}  [dim](try /help)[/]"
+                )
+                self._drain()
         return False
 
     # ----- slash command implementations -------------------------------
@@ -934,6 +947,18 @@ class WebCUI:
             f"cui mode   : web (browser; --server)",
             title="about", border_style="cyan",
         ))
+        self._drain()
+
+    # v12.0.0: skill listing.
+
+    def _show_skills(self) -> None:
+        from ..skills import list_skills_text
+        body = list_skills_text(self.runtime.workspace)
+        active = getattr(self.runtime, "_active_skills", []) or []
+        if active:
+            body += "\n\n[bold green]Active skills this session:[/]"
+            body += f"\n  [green]{len(active)}[/] skill(s) loaded into the system prompt."
+        self.console.print(Panel(body, title="skills", border_style="cyan"))
         self._drain()
 
 
