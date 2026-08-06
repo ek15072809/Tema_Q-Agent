@@ -267,14 +267,15 @@ Unknown keys are kept but ignored, so the schema is forward-compatible.
 
 v14.0.0 introduces **Claude-compatible skills** — reusable instruction sets the agent loads on demand. Skills are simpler to set up than MCP servers: just drop a folder into the `skill/` directory.
 
+The skill is available at `https://github.com/ek15072809/Tema_Q-Agent-skill`. Please download it and place it in the `skill` folder, or install it individually using the command.
+
 ### Directory layout
 
 Create a `skill/` directory at your project (workspace) root. Each sub-directory is one skill, identified by its folder name:
 
 ```
-<workspace>/
-└── skill/
-    └── pr-review/
+skill/
+  └── pr-review/
         └── SKILL.md
 ```
 
