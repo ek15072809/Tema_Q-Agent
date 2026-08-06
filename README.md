@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-14.1.0-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-14.5.0-informational.svg)](temaq_agent/__init__.py)
 
 Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, MCP client support, hooks, checkpoints/undo, persistent memory, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
@@ -345,7 +345,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: Agent for Avant-Garde searching, writing, coding and so on},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {14.1.0}
+  version = {14.5.0}
 }
 ```
 

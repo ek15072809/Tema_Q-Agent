@@ -240,7 +240,7 @@ def main() -> int:
             check("welcome header contains app name",
                   "Tema_Q-Agent" in out, repr(out))
             check("welcome header contains version",
-                  "14.1.0" in out, repr(out))
+                  "14.5.0" in out, repr(out))
             check("welcome header contains 'Tips for getting started'",
                   "Tips for getting started" in out, repr(out))
             check("welcome header contains 'cwd:'",
@@ -346,15 +346,15 @@ def main() -> int:
             check("agent.py --help lists --classic", "--classic" in smoke2.stdout,
                   smoke2.stdout + smoke2.stderr)
 
-            print("\n=== 11. Version is 14.1.0 ===")
+            print("\n=== 11. Version is 14.5.0 ===")
             from temaq_agent import __version__ as ver
-            check("__version__ == '14.1.0'", ver == "14.1.0", repr(ver))
+            check("__version__ == '14.5.0'", ver == "14.5.0", repr(ver))
             v_proc = subprocess.run(
                 [sys.executable, str(PROJECT_ROOT / "temaq_agent.py"), "--version"],
                 capture_output=True, text=True, cwd=str(PROJECT_ROOT),
             )
-            check("--version prints 14.1.0",
-                  "14.1.0" in v_proc.stdout, v_proc.stdout)
+            check("--version prints 14.5.0",
+                  "14.5.0" in v_proc.stdout, v_proc.stdout)
 
     finally:
         proc.terminate()

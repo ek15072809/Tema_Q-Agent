@@ -16,15 +16,35 @@ class LlamaCppClient:
         base_url: str,
         model: str,
         timeout: int = DEFAULT_LLM_TIMEOUT,
+        api_key: Optional[str] = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
+        # v14.5.0: optional API key.  When set, every outbound request
+        # to the LLM endpoint carries an ``Authorization: Bearer <key>``
+        # header.  This is what external OpenAI-compatible providers
+        # (OpenRouter, Groq, Together, OpenAI itself, etc.) use to
+        # authenticate the client, and it is required whenever
+        # ``backend: openai_compat`` is selected in config.yaml.  Local
+        # llama.cpp / Ollama / vLLM servers ignore it, so leaving it
+        # ``None`` preserves the v14.1.0 behaviour exactly.
+        self.api_key = api_key
         # v7.0.0: interrupt flag.  When set, the streaming loop checks
         # it between SSE lines and aborts early, so Ctrl+C (or a
         # browser-side "stop" button) takes effect within one chunk
         # instead of waiting for the whole generation to finish.
         self._interrupted = False
+
+    def _auth_headers(self) -> Dict[str, str]:
+        """v14.5.0: return the Authorization header dict when an api_key
+        is configured, or an empty dict otherwise.  Merged into the
+        per-request headers by every HTTP code path so the key is sent
+        consistently to ``chat``, ``chat_stream`` and ``ping``.
+        """
+        if self.api_key:
+            return {"Authorization": f"Bearer {self.api_key}"}
+        return {}
 
     def interrupt(self) -> None:
         """v7.0.0: request that any in-flight ``chat_stream`` abort.
@@ -39,12 +59,16 @@ class LlamaCppClient:
     def _post_json(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         url = f"{self.base_url}{path}"
         data = json.dumps(payload).encode("utf-8")
+        # v14.5.0: merge in the Authorization header when an api_key
+        # is configured so openai_compat backends accept the request.
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        headers.update(self._auth_headers())
         req = urllib.request.Request(
             url, data=data,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
+            headers=headers,
             method="POST",
         )
         try:
@@ -122,12 +146,17 @@ class LlamaCppClient:
 
         url = f"{self.base_url}/v1/chat/completions"
         data = json.dumps(payload).encode("utf-8")
+        # v14.5.0: merge in the Authorization header when an api_key
+        # is configured so openai_compat backends accept the streaming
+        # request too.
+        stream_headers = {
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream",
+        }
+        stream_headers.update(self._auth_headers())
         req = urllib.request.Request(
             url, data=data,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "text/event-stream",
-            },
+            headers=stream_headers,
             method="POST",
         )
         try:
@@ -202,8 +231,20 @@ class LlamaCppClient:
                 }
 
     def ping(self) -> bool:
+        # v14.5.0: send the Authorization header when an api_key is
+        # configured.  The /health endpoint is llama.cpp-specific and
+        # external providers (OpenRouter, Groq, ...) typically don't
+        # expose it, so a False return here is non-fatal -- the cli
+        # only prints a warning.  Including the header keeps the
+        # request consistent with the chat paths and avoids spurious
+        # 401 responses being logged.
         try:
-            with urllib.request.urlopen(f"{self.base_url}/health", timeout=4) as r:
+            req = urllib.request.Request(
+                f"{self.base_url}/health",
+                headers=self._auth_headers(),
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=4) as r:
                 return r.status == 200
         except Exception:
             return False
