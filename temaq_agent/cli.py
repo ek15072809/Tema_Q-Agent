@@ -205,7 +205,7 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
               (cfg.llm.timeout if cfg else args.timeout)
     client = LlamaCppClient(
         url, model, timeout=timeout,
-        # v14.5.0: forward the configured api_key so it is sent as the
+        # v15.5.1: forward the configured api_key so it is sent as the
         # ``Authorization: Bearer <key>`` header on every LLM request.
         # ``cfg.llm.api_key`` is ``None`` when unset, which preserves
         # the v14.1.0 behaviour for local llama.cpp / Ollama / vLLM.

@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-14.5.0-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-15.5.1-informational.svg)](temaq_agent/__init__.py)
 
 Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, MCP client support, hooks, checkpoints/undo, persistent memory, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
@@ -269,6 +269,34 @@ v14.0.0 introduces **Claude-compatible skills** — reusable instruction sets th
 
 The skill is available at `https://github.com/ek15072809/Tema_Q-Agent-skill`. Please download it and place it in the `skill` folder, or install it individually using the command.
 
+### Main skills
+
+The `Tema_Q-Agent-skill` repo currently ships the following skills. Each one can be installed individually with `/<skill_name>` (see [On-demand fetch](#three-ways-to-use-a-skill) below), or all at once by downloading the whole repo into `skill/`.
+
+| Skill | What it does |
+| --- | --- |
+| `docx` | Generates Microsoft Word (`.docx`) files with `python-docx` — TOC, styles, tables, images, headers/footers. |
+| `pptx` | Generates PowerPoint (`.pptx`) files with `python-pptx` — master layouts, tables, charts, shapes. |
+| `xlsx` | Generates Excel (`.xlsx`) files with `openpyxl` — multi-sheet, formulas, charts, conditional formatting. |
+| `pdf` | Generates PDFs from HTML (via headless Chromium) or converts Office files to PDF (via LibreOffice). |
+| `mail` | Drafts emails and letters in Japanese or American business/personal style. |
+| `note` | Writes note.com articles, researching trending posts and following note.com's markdown conventions. |
+| `law` | Produces lawyer-level legal analysis and drafting by jurisdiction (JP/US/EU); not formal legal advice. |
+| `stock` | Proposes concrete buy/sell strategies for JP/US equities with entry, take-profit, and stop-loss levels; not investment advice. |
+| `recipe` | Plans nutritionally balanced daily/weekly meals with sourced nutritional data. |
+| `book-writing` | Writes long-form (~80,000-word) novels without quality collapse across chapters. |
+| `brainstorming` | Turns a vague idea into a concrete, decision-ready design through structured questioning. |
+| `art` | Applies design judgment (color, typography, layout, UI/UX) so output doesn't look "AI-made". |
+| `cad` | Builds parametric 3D CAD models with CadQuery, exporting to STEP/STL/OBJ/AMF/SVG/DXF. |
+| `html-game` | Builds single-file, production-quality HTML5 games. |
+| `meeting` | Analyzes meeting transcripts for behavioral patterns (speaking ratio, filler words, conflict avoidance). |
+| `tailored-resume` | Tailors a resume to a specific job posting by matching required keywords and experience. |
+| `target-company` | Finds and scores B2B sales prospects and proposes an outreach strategy. |
+| `video-downloader` | Downloads videos (via `yt-dlp`) or extracts video URLs from pages (via `--browser`). |
+| `x-post` | Rewrites X (Twitter) posts for reach/engagement based on the public ranking-algorithm source. |
+| `use-gpts` | Delegates sub-tasks to external LLM web apps (ChatGPT, Claude.ai, Gemini, Perplexity) via `--browser` mode. |
+| `skill-maker` | Meta-skill that guides designing, authoring, testing, and publishing new SKILL.md-format skills. |
+
 ### Directory layout
 
 Create a `skill/` directory at your project (workspace) root. Each sub-directory is one skill, identified by its folder name:
@@ -345,7 +373,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: Agent for Avant-Garde searching, writing, coding and so on},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {14.5.0}
+  version = {15.5.1}
 }
 ```
 

@@ -21,7 +21,7 @@ class LlamaCppClient:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
-        # v14.5.0: optional API key.  When set, every outbound request
+        # v15.5.1: optional API key.  When set, every outbound request
         # to the LLM endpoint carries an ``Authorization: Bearer <key>``
         # header.  This is what external OpenAI-compatible providers
         # (OpenRouter, Groq, Together, OpenAI itself, etc.) use to
@@ -37,7 +37,7 @@ class LlamaCppClient:
         self._interrupted = False
 
     def _auth_headers(self) -> Dict[str, str]:
-        """v14.5.0: return the Authorization header dict when an api_key
+        """v15.5.1: return the Authorization header dict when an api_key
         is configured, or an empty dict otherwise.  Merged into the
         per-request headers by every HTTP code path so the key is sent
         consistently to ``chat``, ``chat_stream`` and ``ping``.
@@ -59,7 +59,7 @@ class LlamaCppClient:
     def _post_json(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         url = f"{self.base_url}{path}"
         data = json.dumps(payload).encode("utf-8")
-        # v14.5.0: merge in the Authorization header when an api_key
+        # v15.5.1: merge in the Authorization header when an api_key
         # is configured so openai_compat backends accept the request.
         headers = {
             "Content-Type": "application/json",
@@ -146,7 +146,7 @@ class LlamaCppClient:
 
         url = f"{self.base_url}/v1/chat/completions"
         data = json.dumps(payload).encode("utf-8")
-        # v14.5.0: merge in the Authorization header when an api_key
+        # v15.5.1: merge in the Authorization header when an api_key
         # is configured so openai_compat backends accept the streaming
         # request too.
         stream_headers = {
@@ -231,7 +231,7 @@ class LlamaCppClient:
                 }
 
     def ping(self) -> bool:
-        # v14.5.0: send the Authorization header when an api_key is
+        # v15.5.1: send the Authorization header when an api_key is
         # configured.  The /health endpoint is llama.cpp-specific and
         # external providers (OpenRouter, Groq, ...) typically don't
         # expose it, so a False return here is non-fatal -- the cli
