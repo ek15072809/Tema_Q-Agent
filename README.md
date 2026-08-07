@@ -115,44 +115,52 @@ Tema_Q-Agent/
 - Python 3.9+
 - A running [`llama.cpp`](https://github.com/ggerganov/llama.cpp) server exposing an OpenAI-compatible endpoint (default: `http://127.0.0.1:8080`)
 
-### Steps
+### Install with pip (recommended)
+
+Tema_Q-Agent is published on [PyPI](https://pypi.org/project/temaq-agent/):
+
+```bash
+pip install temaq-agent
+```
+
+This installs the `temaq` and `temaq-agent` console commands on your `PATH` — no manual cloning needed.
+
+Optional extras (browser tool, `~/.temaq/config.yaml` support, tiktoken-based token counting):
+
+```bash
+pip install "temaq-agent[all]"      # everything below, in one go
+pip install "temaq-agent[browser]"  # Playwright-driven browser tool
+pip install "temaq-agent[yaml]"     # ~/.temaq/config.yaml support
+pip install "temaq-agent[tokens]"   # tiktoken-based token counting
+```
+
+If you plan to use `--browser`, also download Chromium once:
+
+```bash
+playwright install chromium
+```
+
+To upgrade later:
+
+```bash
+pip install --upgrade temaq-agent
+```
+
+### Install from source (for development)
+
+If you want to modify the code or run the test suite, clone the repo instead and install it in editable mode:
 
 ```bash
 git clone https://github.com/ek15072809/Tema_Q-Agent.git
 cd Tema_Q-Agent
-pip install -r requirements.txt
-```
-
-The `--browser` flag requires Playwright:
-
-```bash
-pip install playwright
-playwright install chromium
-```
-
-When launched from agent.py, the installation of playwright and chromium, and the activation of the UI display will be applied.
-
-> Running `agent.py` directly will attempt to install Playwright and Chromium automatically the first time it starts.
-
-### Installing as a command (`temaq` / `temaq-agent`)
-
-Instead of invoking `python agent.py` directly, you can install the package in editable mode to get the `temaq` and `temaq-agent` console commands on your `PATH`:
-
-```bash
 pip install -e .
 # optional extras, e.g. browser tool + YAML config + tiktoken:
 pip install -e ".[all]"
 ```
 
-Once installed, run the agent from any directory with:
+`-e` (editable) means changes to the source take effect immediately, without reinstalling. This also gives you the `temaq` / `temaq-agent` commands, backed by your local checkout, plus `python agent.py` / `python temaq_agent.py` as alternate entry points.
 
-```bash
-temaq
-# or
-temaq-agent
-```
-
-Both commands accept the same flags as `python agent.py` / `python temaq_agent.py` (see [Usage](#usage) below). Note that `agent.py`'s automatic Playwright/Chromium bootstrap only runs when launching via `python agent.py` directly; when using the installed `temaq`/`temaq-agent` command, install Playwright manually first if you plan to use `--browser`.
+> Running `agent.py` directly will attempt to install Playwright and Chromium automatically the first time it starts. This automatic bootstrap only happens via `python agent.py`; when using the installed `temaq` / `temaq-agent` command (from PyPI or `-e .`), install Playwright manually first if you plan to use `--browser`.
 
 ## Quick Start
 
@@ -165,20 +173,22 @@ Both commands accept the same flags as `python agent.py` / `python temaq_agent.p
 2. (Optional) Write a starter config file:
 
    ```bash
-   python agent.py init
+   temaq init
    ```
 
 3. Launch the agent from your project directory:
 
    ```bash
-   python agent.py
+   temaq
    ```
 
 4. Or run a single non-interactive prompt:
 
    ```bash
-   python agent.py --prompt "Summarize the structure of this repository"
+   temaq --prompt "Summarize the structure of this repository"
    ```
+
+`temaq` and `temaq-agent` are interchangeable and accept the same flags (see [Usage](#usage) below). If you installed from source without `pip install`, replace `temaq` with `python agent.py` in the commands above.
 
 ## Usage
 
@@ -223,7 +233,7 @@ Configuration can also be supplied via environment variables, including `LLAMA_C
 
 ## Configuration
 
-Running `python agent.py init` writes a commented starter file to `~/.temaq/config.yaml` (or pass `--config PATH` to use a different location). Priority order, later wins: built-in defaults → config file → environment variables → CLI flags. The config file can set, among other things:
+Running `temaq init` writes a commented starter file to `~/.temaq/config.yaml` (or pass `--config PATH` to use a different location). Priority order, later wins: built-in defaults → config file → environment variables → CLI flags. The config file can set, among other things:
 
 - `llm:` — server URL, model name, timeout, temperature, max tokens, and backend type (`llama_cpp`, `ollama`, `openai_compat`, `vllm`)
 - `agent`, `workspace`, `max_steps`, `auto`, `security`, `browser`, `server`, `host`, `port`
