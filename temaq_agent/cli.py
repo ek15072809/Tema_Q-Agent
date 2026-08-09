@@ -280,7 +280,7 @@ def _warn_if_root_directory(workspace: Path, console: Console) -> None:
         return
     console.print(
         "[bold bright_red]WARNING:[/] the current working directory is a "
-        "system-level / personal folder:[/]"
+        "system-level / personal folder:"
     )
     console.print(f"  [yellow]{workspace}[/]")
     console.print(
