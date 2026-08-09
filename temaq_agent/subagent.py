@@ -102,6 +102,9 @@ def run_subagent(
             auto_mode=parent_runtime.auto_mode,
             max_steps=ag.max_steps,
             prompt_fn=parent_runtime._prompt_fn,
+            # v16.0.0: propagate the probe logger so --probe also
+            # captures LLM calls made by subagents.
+            probe_logger=getattr(parent_runtime, "probe_logger", None),
         )
 
         # v11.1.1: previously computed rule_width here and passed it

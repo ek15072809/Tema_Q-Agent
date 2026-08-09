@@ -31,6 +31,46 @@ CHECKPOINTS_DIR   = TEMAQ_HOME / "checkpoints"
 
 DEFAULT_WORKSPACE = Path(os.environ.get("TEMAQ_WORKSPACE", "./workspace"))
 
+
+# v16.0.0: detect whether the agent is running as a pip-installed package
+# or from a directly-cloned repository.  The detection is based on the
+# presence of ``agent.py`` at the package's parent directory -- the
+# cloned repo ships ``agent.py`` and ``temaq_agent.py`` at its root,
+# whereas a pip install only contains the ``temaq_agent`` package.
+# This single flag gates all pip-mode-only behaviour (workspace =
+# launch dir, ~/.temaq/skill, ~/.temaq/security.md) so the cloned-repo
+# experience is byte-for-byte unchanged.
+_PIP_MODE_ENV = "TEMAQ_PIP_MODE"
+
+
+def _detect_pip_installed() -> bool:
+    """Return True when running from a pip-installed package.
+
+    Detection rules (in order):
+      1. ``$TEMAQ_PIP_MODE`` explicitly set to ``"1"`` or ``"true"`` -> True.
+         ``"0"`` or ``"false"`` -> False.  Useful for testing.
+      2. Otherwise: look at the package's parent directory.  The cloned
+         repo always has ``agent.py`` at the parent (next to the
+         ``temaq_agent/`` package).  If it is missing, we are running
+         from ``site-packages`` -> pip-installed.
+    """
+    env_val = os.environ.get(_PIP_MODE_ENV, "").strip().lower()
+    if env_val in ("1", "true", "yes", "on"):
+        return True
+    if env_val in ("0", "false", "no", "off"):
+        return False
+    try:
+        pkg_parent = Path(__file__).resolve().parent.parent
+        return not (pkg_parent / "agent.py").exists()
+    except Exception:
+        return False
+
+
+#: v16.0.0: cached at import time.  Callers should read this constant
+#: rather than re-running the detection, so the value is stable for the
+#: whole process lifetime.
+IS_PIP_INSTALLED: bool = _detect_pip_installed()
+
 RULES_FILENAME = "AGENTS.md"
 
 DEFAULT_MAX_STEPS   = int(os.environ.get("TEMAQ_MAX_STEPS", "36"))

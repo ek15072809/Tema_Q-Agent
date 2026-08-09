@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-15.5.1-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-17.0.0-informational.svg)](temaq_agent/__init__.py)
 
 Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, MCP client support, hooks, checkpoints/undo, persistent memory, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
@@ -220,6 +220,7 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--server` | Launch a web server instead of the terminal CUI, so any device on the LAN can operate the agent from a browser |
 | `--host HOST` | Bind address for `--server` mode (default: `0.0.0.0`) |
 | `--port PORT` | TCP port for `--server` mode (default: `8765`) |
+| `--probe` | Output LLM inputs and outputs in the JSONL format used for training. |
 | `--nomemory` | Disable the persistent `memory` tool |
 | `--v9.0.0` | Disable MCP, hooks, checkpoints, the config file, and the added tools (`multiedit`, `git`, `symbol`, `memory`, `snippet`), reproducing the earlier fixed tool set |
 | `--no-mcp` | Don't start any configured MCP servers |
@@ -383,7 +384,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: Agent for Avant-Garde searching, writing, coding and so on},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {15.5.1}
+  version = {17.0.0}
 }
 ```
 

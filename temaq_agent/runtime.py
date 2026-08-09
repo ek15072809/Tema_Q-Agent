@@ -168,6 +168,7 @@ class AgentRuntime:
         context_budget: int = 0,
         context_keep_recent: int = 8,
         show_token_footer: bool = True,
+        probe_logger: Optional[Any] = None,
     ):
         self.agent = agent
         self.client = client
@@ -193,6 +194,11 @@ class AgentRuntime:
         self.context_budget = context_budget
         self.context_keep_recent = max(2, context_keep_recent)
         self.show_token_footer = show_token_footer
+        # v16.0.0: optional probe logger.  When set (via --probe),
+        # every LLM call's input + output is appended to a JSONL file
+        # for distillation.  The logger is owned by the runtime so it
+        # is shared across step() / subagent calls.
+        self.probe_logger = probe_logger
         # Files modified during this session (for repo-map priority).
         self._touched_files: List[str] = []
         # v12.0.0: active skills (user-invoked via /<skill_name>).  Each
@@ -771,6 +777,24 @@ class AgentRuntime:
             if not self.hooks.pre_llm(user_text):
                 return "[blocked by pre_llm hook]"
 
+        # v17.0.0: --probe mode.  Store the system prompt once (on
+        # the first step) and set the session_id so the logger can
+        # locate its line in the JSONL file.  After step() completes,
+        # record_session() captures the FULL session.messages list
+        # (including assistant tool_calls and tool result messages)
+        # and flush_session() rewrites the session's line.  This
+        # yields ONE JSONL line per session (not per prompt, not per
+        # LLM call) and the line contains the complete tool-call
+        # trajectory, not just the high-level user/assistant text.
+        _probe = getattr(self, "probe_logger", None)
+        if _probe is not None:
+            try:
+                _probe.set_session_id(self.session.id)
+                if not _probe._system:
+                    _probe.set_system(self.full_system)
+            except Exception:
+                pass
+
         steps = 0
         final_text = ""
         while steps < self.max_steps:
@@ -858,6 +882,16 @@ class AgentRuntime:
                 self._on_llm_end(console)
                 if isinstance(exc, Exception):
                     self._render_llm_error(console, exc)
+                    # v17.0.0: --probe mode -- record the full
+                    # session (including any tool calls dispatched
+                    # so far) and flush so the partial conversation
+                    # is not lost on error.
+                    if _probe is not None:
+                        try:
+                            _probe.record_session(self.session.messages)
+                            _probe.flush_session()
+                        except Exception:
+                            pass
                     return f"[error: {exc}]"
                 raise
             self._on_llm_end(console)
@@ -1026,6 +1060,18 @@ class AgentRuntime:
             self.session.add("assistant", final_text)
 
         self.session.save()
+        # v17.0.0: --probe mode.  Record the full session.messages
+        # (including assistant tool_calls and tool result messages)
+        # and rewrite the session's JSONL line.  One session = one
+        # line; each step() rewrites the line in-place so the file
+        # always has the latest conversation state, with the complete
+        # tool-call trajectory.
+        if _probe is not None:
+            try:
+                _probe.record_session(self.session.messages)
+                _probe.flush_session()
+            except Exception:
+                pass
         return final_text
 
     # ----- rendering hooks ----------------------------------------------

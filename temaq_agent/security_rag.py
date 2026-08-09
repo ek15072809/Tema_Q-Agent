@@ -66,6 +66,39 @@ from typing import Any, Dict, List, Optional, Tuple
 # Path resolution
 # ---------------------------------------------------------------------------
 
+def _shipped_security_md() -> Optional[Path]:
+    """v16.0.0: return the path to a shipped starter ``security.md``.
+
+    The location depends on the install mode:
+
+      * **pip-installed**: the starter is bundled INSIDE the package
+        (``temaq_agent/security.md``) because pip only ships the
+        ``temaq_agent/`` directory, not the repo root.
+      * **cloned-repo**: the starter is at the repo ROOT
+        (``<package_parent>/security.md``), exactly as in v4.x-v15.x.
+
+    This preserves the original cloned-repo behaviour (path = repo
+    root ``security.md``) while giving pip-installed users a real
+    starter file to seed ``~/.temaq/security.md`` from.
+
+    Returns ``None`` if the expected file does not exist.
+    """
+    from .config import IS_PIP_INSTALLED
+    here = Path(__file__).resolve().parent
+    if IS_PIP_INSTALLED:
+        # Pip mode: starter is bundled inside the package directory.
+        shipped = here / "security.md"
+        if shipped.is_file():
+            return shipped
+        return None
+    # Cloned-repo mode: starter is at the repo root (parent of the
+    # package directory).  This is the v4.x-v15.x behaviour.
+    shipped = here.parent / "security.md"
+    if shipped.is_file():
+        return shipped
+    return None
+
+
 def default_security_md_path() -> Path:
     """Return the path to ``security.md``.
 
@@ -73,25 +106,38 @@ def default_security_md_path() -> Path:
 
     1. ``$TEMAQ_SECURITY_MD`` (explicit override).
     2. ``$TEMAQ_HOME/security.md`` (per-user knowledge base).
+
+    v16.0.0: when running as a pip-installed package, resolution stops
+    here -- the agent always uses ``~/.temaq/security.md``.  If the
+    file does not yet exist, :func:`ensure_default_security_md` seeds
+    it from the starter bundled inside the package.
+
+    For cloned-repo runs, the original v4.x behaviour is preserved:
+
     3. ``<project>/security.md`` (shipped default -- a starter file).
 
     The first one that exists wins.  This way the user can drop their
     own ``security.md`` in ``~/.temaq/`` and the agent picks it up
     without touching the shipped default.
     """
-    from .config import TEMAQ_HOME
+    from .config import IS_PIP_INSTALLED, TEMAQ_HOME
     env = os.environ.get("TEMAQ_SECURITY_MD")
     if env:
         p = Path(env).expanduser()
         if p.exists():
             return p
+    # v16.0.0: pip-installed mode always uses ~/.temaq/security.md.
+    # The file may not exist yet -- ensure_default_security_md() will
+    # seed it from the package-bundled starter on first use.
+    if IS_PIP_INSTALLED:
+        return TEMAQ_HOME / "security.md"
+    # Cloned-repo mode: original behaviour.
     p = TEMAQ_HOME / "security.md"
     if p.exists():
         return p
     # Fall back to the shipped starter file next to the package.
-    here = Path(__file__).resolve().parent.parent
-    shipped = here / "security.md"
-    if shipped.exists():
+    shipped = _shipped_security_md()
+    if shipped is not None:
         return shipped
     return p  # may not exist; caller can call ensure_default_security_md()
 
@@ -102,15 +148,18 @@ def ensure_default_security_md() -> Path:
     If the user does not have one yet, copy the shipped starter file
     into place so they can edit it.  If neither exists, write a tiny
     placeholder.  Idempotent.
+
+    v16.0.0: in pip-installed mode the starter is bundled inside the
+    ``temaq_agent`` package (``temaq_agent/security.md``); in
+    cloned-repo mode it lives at the repo root.  Both are tried.
     """
     from .config import TEMAQ_HOME
     target = TEMAQ_HOME / "security.md"
     if target.exists():
         return target
     TEMAQ_HOME.mkdir(parents=True, exist_ok=True)
-    here = Path(__file__).resolve().parent.parent
-    shipped = here / "security.md"
-    if shipped.exists():
+    shipped = _shipped_security_md()
+    if shipped is not None:
         target.write_bytes(shipped.read_bytes())
     else:
         target.write_text(

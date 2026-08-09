@@ -18,6 +18,7 @@ from .config import (
     DEFAULT_MODEL,
     DEFAULT_MAX_STEPS,
     DEFAULT_WORKSPACE,
+    IS_PIP_INSTALLED,
     MODE_PRIMARY,
     SESSIONS_DIR,
     TEMAQ_HOME,
@@ -145,6 +146,25 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         "--config", default=None,
         help="path to a config file (default: ~/.temaq/config.yaml).",
     )
+    # --- v16.0.0: --probe mode (LLM I/O tracing for distillation) -----
+    # When set, every LLM call's input (system prompt + messages +
+    # tool schemas) and output (content + tool_calls) is appended as
+    # a JSON line to a JSONL file.  The file lives at
+    # ~/.temaq/probe.jsonl (pip mode) or <repo>/probe.jsonl (cloned
+    # mode) -- see temaq_agent.probe for details.  This produces a
+    # distillation-ready dataset that captures the full agent
+    # trajectory, including the system prompt.
+    p.add_argument(
+        "--probe", action="store_true",
+        help=(
+            "v16.0.0: trace every LLM call (input + output) and append "
+            "it as a JSON line to a probe.jsonl file.  The file is "
+            "updated incrementally and is suitable for LLM distillation "
+            "(it captures the full system prompt + message history + "
+            "tool-call trajectory).  Output location: ~/.temaq/probe.jsonl "
+            "(pip) or <repo>/probe.jsonl (cloned)."
+        ),
+    )
     p.add_argument("--version", action="version",
                    version=f"{APP_NAME} {__version__}")
 
@@ -167,14 +187,114 @@ def ensure_dirs() -> None:
 
 
 def resolve_workspace(args: argparse.Namespace) -> Path:
+    # v16.0.0: when running as a pip-installed package, the workspace
+    # is the directory the user launched the agent from (cwd).  This
+    # avoids creating a ``workspace/`` folder inside the user's cwd
+    # and matches the expectation that ``temaq`` operates on the
+    # current project directory.  Cloned-repo behaviour is unchanged.
     if args.workspace:
         ws = Path(args.workspace).expanduser().resolve()
     elif os.environ.get("TEMAQ_WORKSPACE"):
         ws = Path(os.environ["TEMAQ_WORKSPACE"]).expanduser().resolve()
+    elif IS_PIP_INSTALLED:
+        ws = Path.cwd().resolve()
     else:
         ws = Path(DEFAULT_WORKSPACE).expanduser().resolve()
     ws.mkdir(parents=True, exist_ok=True)
     return ws
+
+
+# v16.0.0: directories that are considered "root" / "system-level" and
+# should not be used as a workspace.  Operating on these directories
+# raises the risk of accidental mass file deletion (e.g. ``rm -rf`` on
+# the home directory, or wiping Downloads).  The check only fires when
+# the agent is pip-installed (cloned-repo behaviour is unchanged) AND
+# the user did not explicitly pass ``--workspace``.
+#
+# The list is intentionally conservative -- it covers the user's home
+# directory itself plus the well-known "personal folder" siblings that
+# Windows / macOS / Linux desktop environments treat as fixed system
+# folders (Downloads, Documents, Desktop, Pictures, Music, Videos).
+# Any direct child of ``C:\Users`` is also flagged because Windows
+# users typically launch terminals at ``C:\Users\<username>``.
+_ROOT_DIR_NAMES = {
+    "downloads", "documents", "desktop",
+    "pictures", "photos", "music", "videos",
+    "movies", "public", "onedrive", "icloud~", "icloud drive",
+}
+
+
+def _is_root_like_directory(p: Path) -> bool:
+    """Return True if *p* looks like a system / home-root directory.
+
+    A directory is considered "root-like" when any of the following
+    hold:
+
+      * It is the filesystem root (``/``, ``C:\\``, ``D:\\`` ...).
+      * It is the user's home directory.
+      * It is the parent of the user's home directory (e.g.
+        ``C:\\Users`` on Windows).
+      * It is a direct child of the user's home directory whose name
+        matches a well-known personal-folder name (Downloads,
+        Documents, Desktop, Pictures, ...).
+      * It is a direct child of ``C:\\Users`` (Windows) -- i.e. the
+        user's profile folder itself.
+    """
+    try:
+        resolved = p.resolve()
+    except Exception:
+        resolved = p
+    home = Path.home().resolve()
+    # Filesystem root (POSIX ``/`` or Windows drive root ``C:\``).
+    if resolved == resolved.parent:
+        return True
+    # The user's home directory itself.
+    if resolved == home:
+        return True
+    # Parent of the home directory (e.g. ``C:\Users`` on Windows).
+    if resolved == home.parent:
+        return True
+    # Direct child of home with a known personal-folder name.
+    if resolved.parent == home and resolved.name.lower() in _ROOT_DIR_NAMES:
+        return True
+    # Windows: direct child of ``C:\Users`` (i.e. a user profile).
+    # ``home.parent`` for Windows is ``C:\Users``, but we also catch
+    # the case where the home is something else (e.g. set via env)
+    # and the user launches from a sibling profile folder.
+    users_dir = home.parent
+    if users_dir.name.lower() == "users" and resolved.parent == users_dir:
+        return True
+    return False
+
+
+def _warn_if_root_directory(workspace: Path, console: Console) -> None:
+    """v16.0.0: print a warning if the workspace is a root directory.
+
+    Only fires in pip-installed mode -- cloned-repo users always work
+    inside ``./workspace`` so the check is irrelevant.  The warning is
+    informational only; it does not abort the launch.
+    """
+    if not IS_PIP_INSTALLED:
+        return
+    if not _is_root_like_directory(workspace):
+        return
+    console.print(
+        "[bold bright_red]WARNING:[/] the current working directory is a "
+        "system-level / personal folder:[/]"
+    )
+    console.print(f"  [yellow]{workspace}[/]")
+    console.print(
+        "[dim]  Operating on this directory raises the risk of accidental[/]\n"
+        "[dim]  mass file deletion (e.g. ``rm -rf``) and other destructive[/]\n"
+        "[dim]  operations affecting your whole user profile.[/]"
+    )
+    console.print(
+        "[dim]  Consider creating a dedicated project sub-directory and[/]\n"
+        "[dim]  launching the agent from there:[/]"
+    )
+    suggested = workspace / "temaq-project"
+    console.print(f"  [cyan]mkdir {suggested.name} && cd {suggested.name}[/]")
+    console.print()
 
 
 def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
@@ -299,6 +419,28 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
                 (bool(cfg.auto) if cfg else False)
     max_steps = args.max_steps or (cfg.max_steps if cfg else None)
 
+    # v16.0.0: --probe mode.  Construct the ProbeLogger once and pass
+    # it to the runtime; it is then invoked from step() on every LLM
+    # call.  The logger writes a single JSONL file at the resolved
+    # probe_path (~/.temaq/probe.jsonl for pip, <repo>/probe.jsonl for
+    # cloned mode).  When --probe is not set, ``probe_logger`` is
+    # None and the runtime's log_call site is a no-op.
+    # v16.1.0: pass the resolved workspace so the logger can scrub
+    # the workspace path from the system prompt and tool-call
+    # arguments before writing the JSONL record.
+    # v17.0.0: pass the session_id so the logger can locate and
+    # rewrite its line in the JSONL file (one line per session).
+    probe_logger = None
+    if getattr(args, "probe", False):
+        from .probe import ProbeLogger, default_probe_path
+        probe_logger = ProbeLogger.from_env(
+            enabled=True, workspace=workspace, session_id=sess.id,
+        )
+        console.print(
+            f"[cyan]--probe mode:[/] tracing LLM I/O to "
+            f"[bold]{probe_logger.path}[/]"
+        )
+
     runtime = runtime_cls(
         agent=agent, client=client, session=sess,
         registry=registry,
@@ -312,6 +454,7 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
         context_budget=context_budget,
         context_keep_recent=context_keep_recent,
         show_token_footer=show_token_footer,
+        probe_logger=probe_logger,
     )
     # v12.0.0: append the skills index to the system prompt so the
     # model knows which skills are available for auto-invoke.  In
@@ -351,6 +494,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     console = Console()
     runtime = build_runtime(args, console)
+    # v16.0.0: warn if launched from a root / system directory in pip mode.
+    _warn_if_root_directory(runtime.workspace, console)
     os.chdir(runtime.workspace)
     if not runtime.client.ping():
         console.print(
@@ -404,6 +549,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         web_runtime.context_keep_recent = getattr(runtime, "context_keep_recent", 8)
         web_runtime.show_token_footer = getattr(runtime, "show_token_footer", True)
         web_runtime._touched_files = getattr(runtime, "_touched_files", [])
+        # v16.0.0: propagate the probe logger so --probe also works
+        # in --server (web CUI) mode.
+        web_runtime.probe_logger = getattr(runtime, "probe_logger", None)
         # v12.0.0: propagate the skills-augmented system prompt and
         # active-skill state to the web runtime so skills work in
         # --server mode too.

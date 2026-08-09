@@ -119,13 +119,35 @@ def _package_parent() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def _pip_skill_dir() -> Path:
+    """v16.0.0: return the centralised skill directory used in pip mode.
+
+    When the agent is installed via pip, skills live under
+    ``~/.temaq/skill`` regardless of the launch directory.  This lets
+    the user maintain a single skill library instead of per-project
+    ``skill/`` folders scattered across the filesystem.
+    """
+    from .config import TEMAQ_HOME
+    skill_dir = TEMAQ_HOME / SKILL_DIR_NAME
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    return skill_dir
+
+
 def skill_search_paths(workspace: Path) -> List[Path]:
     """Return the list of directories to search for skills, in priority order.
 
-    1. ``<workspace>/skill`` -- the user's project (primary).
-    2. ``<package_parent>/skill`` -- the Tema_Q-Agent repo root (for
-       bundled skills shipped with the agent itself).
+    v16.0.0: in pip-installed mode the search list is reduced to a
+    single centralised directory ``~/.temaq/skill`` so the same skill
+    library is available no matter where the user launches ``temaq``.
+
+    Cloned-repo behaviour is unchanged:
+      1. ``<workspace>/skill`` -- the user's project (primary).
+      2. ``<package_parent>/skill`` -- the Tema_Q-Agent repo root (for
+         bundled skills shipped with the agent itself).
     """
+    from .config import IS_PIP_INSTALLED
+    if IS_PIP_INSTALLED:
+        return [_pip_skill_dir()]
     return [
         Path(workspace) / SKILL_DIR_NAME,
         _package_parent() / SKILL_DIR_NAME,
@@ -139,7 +161,14 @@ def primary_skill_dir(workspace: Path) -> Path:
     ``skill/`` directory (i.e. ``<Tema_Q-Agent>/skill/``), NOT the
     workspace.  This keeps skills separate from the user's working
     files.  The directory is created automatically on first use.
+
+    v16.0.0: in pip-installed mode skills are written to the
+    centralised ``~/.temaq/skill`` directory so they are shared across
+    all projects.
     """
+    from .config import IS_PIP_INSTALLED
+    if IS_PIP_INSTALLED:
+        return _pip_skill_dir()
     skill_dir = _package_parent() / SKILL_DIR_NAME
     skill_dir.mkdir(parents=True, exist_ok=True)
     return skill_dir
