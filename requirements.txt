@@ -1,6 +1,7 @@
-# Tema_Q-Agent dependencies (v17.0.1)
+# Tema_Q-Agent dependencies (v18.0.1)
 rich>=13.0.0
 prompt_toolkit>=3.0.0
 playwright>=1.40.0; python_version >= "3.9"
 pyyaml>=6.0
 tiktoken>=0.5.0
+openpyxl>=3.1.0  # v18.0.0: native .xlsx/.xlsm reading in the read tool

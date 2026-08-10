@@ -1,6 +1,6 @@
 """
 Tema_Q-Agent -- single-purpose AI coding agent powered by llama.cpp.
 """
-__version__  = "17.0.1"
+__version__  = "18.0.1"
 __codename__ = "Tema_Q-Agent"
 __all__      = ["__version__"]

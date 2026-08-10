@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-17.0.1-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-18.0.1-informational.svg)](temaq_agent/__init__.py)
 
 Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, MCP client support, hooks, checkpoints/undo, persistent memory, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
@@ -36,7 +36,7 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 
 ## Features
 
-- **Local-first** — talks to any `llama.cpp` server (or compatible endpoint) over a minimal OpenAI-style client; no external API keys required. The client backend (`llama_cpp`, `ollama`, `openai_compat`, `vllm`) is configurable.
+- **Local-first** — talks to any `llama.cpp` server (or compatible endpoint) over a minimal OpenAI-style client; no external API keys required. The client backend (`llama_cpp`, `ollama`, `openai_compat`, `vllm`, `google_ai`) is configurable.
 - **Two primary agents** — `build` (default, makes changes) and `plan` (read-only planning/analysis).
 - **Rich tool set** — `read`, `write`, `edit`, `multiedit`, `patch`, `bash`, `glob`, `grep`, `symbol`, `list`, `todo`, `question`, `webfetch`, `webgrep`, `websearch`, `git`, `memory`, `snippet`, and `task` (sub-agent dispatch), plus any tools exposed by connected MCP servers.
   - `multiedit` applies several edits across one or more files atomically, in a single tool call.
@@ -236,7 +236,7 @@ Configuration can also be supplied via environment variables, including `LLAMA_C
 
 Running `temaq init` writes a commented starter file to `~/.temaq/config.yaml` (or pass `--config PATH` to use a different location). Priority order, later wins: built-in defaults → config file → environment variables → CLI flags. The config file can set, among other things:
 
-- `llm:` — server URL, model name, timeout, temperature, max tokens, and backend type (`llama_cpp`, `ollama`, `openai_compat`, `vllm`)
+- `llm:` — server URL, model name, timeout, temperature, max tokens, and backend type (`llama_cpp`, `ollama`, `openai_compat`, `vllm`, `google_ai`)
 - `agent`, `workspace`, `max_steps`, `auto`, `security`, `browser`, `server`, `host`, `port`
 - `web_search:` — provider (`duckduckgo` by default, or `brave`/`tavily`/`serper` with an API key) and result count
 - `mcp_servers:` — a list of MCP server entries (`name`, `transport`, `command`/`args`/`env` for stdio, or `url` for sse/http)
@@ -384,7 +384,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: Agent for Avant-Garde searching, writing, coding and so on},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {17.0.1}
+  version = {18.0.1}
 }
 ```
 

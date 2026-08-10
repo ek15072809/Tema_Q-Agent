@@ -330,6 +330,18 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
         # ``cfg.llm.api_key`` is ``None`` when unset, which preserves
         # the v14.1.0 behaviour for local llama.cpp / Ollama / vLLM.
         api_key=(cfg.llm.api_key if cfg else None),
+        # v17.0.3: forward the configured per-minute request cap so
+        # the client throttles itself instead of hitting a 429 (e.g.
+        # Google AI Studio's free-tier 6-requests/minute limit).
+        rate_limit_per_minute=(
+            cfg.llm.rate_limit_per_minute if cfg else None
+        ),
+        # v18.0.0: forward the backend selector so the client picks the
+        # correct chat-completions path.  ``google_ai`` uses
+        # ``/chat/completions`` (no ``/v1`` prefix) and pings ``/models``
+        # instead of llama.cpp's ``/health``.  All other backends keep
+        # the existing ``/v1/chat/completions`` path.
+        backend=(cfg.llm.backend if cfg else "llama_cpp"),
     )
     workspace = resolve_workspace(args)
     rules = load_rules(workspace)

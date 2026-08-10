@@ -875,6 +875,33 @@ class AgentRuntime:
                             slot["function"]["name"] = fn["name"]
                         if fn.get("arguments"):
                             slot["function"]["arguments"] += fn["arguments"]
+                        # v18.0.1: preserve ALL extra fields from the
+                        # tool_call delta (including Gemini's
+                        # ``thought_signature``) so they round-trip
+                        # through the conversation.  Without this,
+                        # Gemini rejects subsequent requests with HTTP
+                        # 400: "Function call is missing a
+                        # thought_signature in functionCall parts."
+                        # Standard OpenAI-compatible servers ignore
+                        # unknown fields, so this is safe for all
+                        # backends.
+                        for ek, ev in tc_delta.items():
+                            if ek in ("index", "id", "type", "function"):
+                                continue
+                            if ev is not None and ev != "":
+                                slot[ek] = ev
+                    # v18.0.1: Gemini may also put thought_signature at
+                    # the delta level (sibling of tool_calls) or at the
+                    # choice level, rather than inside each tool_call.
+                    # Attach it to all tool_calls seen in this chunk if
+                    # they don't already have one.
+                    delta_ts = chunk.get("delta_thought_signature")
+                    choice_ts = chunk.get("choice_thought_signature")
+                    extra_ts = delta_ts or choice_ts
+                    if extra_ts and tc_accum:
+                        for tc_idx in tc_accum:
+                            if "thought_signature" not in tc_accum[tc_idx]:
+                                tc_accum[tc_idx]["thought_signature"] = extra_ts
             except BaseException as exc:
                 # `_on_llm_end` is paired with `_on_llm_start`; we must
                 # tear down the spinner / hook state even when the call

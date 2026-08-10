@@ -103,9 +103,22 @@ class LLMConfig:
     timeout: int = DEFAULT_LLM_TIMEOUT
     temperature: float = DEFAULT_TEMPERATURE
     max_tokens: int = 20480
-    # "llama_cpp" | "ollama" | "openai_compat" | "vllm"
+    # "llama_cpp" | "ollama" | "openai_compat" | "vllm" | "google_ai"
+    # v18.0.0: "google_ai" selects Google AI Studio's OpenAI-compatible
+    # endpoint (https://generativelanguage.googleapis.com/v1beta/openai).
+    # Unlike other OpenAI-compatible providers, its base URL already
+    # contains a version path segment, so the client uses
+    # ``/chat/completions`` (no ``/v1`` prefix) and pings ``/models``
+    # instead of llama.cpp's ``/health``.
     backend: str = "llama_cpp"
-    api_key: Optional[str] = None  # for openai_compat backends
+    api_key: Optional[str] = None  # for openai_compat / google_ai backends
+    # v17.0.3: client-side rate limit (requests per 60s), e.g. 6 for
+    # Google AI Studio's free tier. When set, the client waits before
+    # sending a request that would exceed this cap instead of firing
+    # it and letting the server reject it with HTTP 429. None/0/unset
+    # disables throttling (default -- unlimited, matches prior
+    # behaviour for local llama.cpp / Ollama / vLLM).
+    rate_limit_per_minute: Optional[int] = None
 
 
 @dataclass
@@ -176,6 +189,11 @@ def _coerce_llm(d: Dict[str, Any]) -> LLMConfig:
         max_tokens=int(d.get("max_tokens", 20480)),
         backend=str(d.get("backend", "llama_cpp")),
         api_key=d.get("api_key"),
+        rate_limit_per_minute=(
+            int(d["rate_limit_per_minute"])
+            if d.get("rate_limit_per_minute") not in (None, "")
+            else None
+        ),
     )
 
 
@@ -284,8 +302,16 @@ llm:
   # Backend type.  "llama_cpp" works for llama-server, Ollama, vLLM,
   # LMStudio and any other OpenAI-compatible endpoint.  Use
   # "openai_compat" if your server requires an Authorization header.
+  # v18.0.0: use "google_ai" for Google AI Studio (Gemini API).  Set
+  #   url: https://generativelanguage.googleapis.com/v1beta/openai
+  #   model: gemini-2.0-flash-exp   (or any Gemini model id)
+  #   api_key: YOUR_GOOGLE_AI_STUDIO_KEY
+  #   rate_limit_per_minute: 10   (free tier; raise on paid tiers)
   backend: llama_cpp
-  # api_key: sk-...   # only needed for openai_compat backends.
+  # api_key: sk-...   # only needed for openai_compat / google_ai backends.
+  # rate_limit_per_minute: 6   # e.g. Google AI Studio free tier: 6 req/min.
+  #   When set, the agent waits before a request that would exceed this
+  #   cap instead of letting the server reject it with HTTP 429.
 
 # ---- Agent & workspace ------------------------------------------------------
 # agent: build        # "build" (writes files) or "plan" (read-only).

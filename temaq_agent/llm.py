@@ -2,12 +2,75 @@
 from __future__ import annotations
 
 import json
+import re
 import select
+import sys
+import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional
+from collections import deque
+from typing import Any, Callable, Deque, Dict, List, Optional
 
 from .config import DEFAULT_LLM_TIMEOUT
+
+
+class RateLimiter:
+    """v17.0.3: sliding-window client-side rate limiter.
+
+    Enforces "at most N requests per ``period`` seconds" by tracking the
+    timestamps of recent requests and blocking (sleeping) *before*
+    issuing a new one once the window is full, instead of firing the
+    request and letting the server reject it with an HTTP 429.
+
+    This is what free-tier Google AI Studio API keys need: e.g. 6
+    requests per minute. It's a plain sliding window (not a token
+    bucket) so it never over-shoots the quota even with bursty traffic.
+    """
+
+    def __init__(
+        self,
+        max_requests: int,
+        period_seconds: float = 60.0,
+        on_wait: Optional[Callable[[float], None]] = None,
+    ):
+        self.max_requests = max_requests
+        self.period_seconds = period_seconds
+        self.on_wait = on_wait
+        self._timestamps: Deque[float] = deque()
+
+    def acquire(self) -> None:
+        if self.max_requests <= 0:
+            return
+        while True:
+            now = time.monotonic()
+            # Drop timestamps that have fallen out of the window.
+            while self._timestamps and now - self._timestamps[0] >= self.period_seconds:
+                self._timestamps.popleft()
+            if len(self._timestamps) < self.max_requests:
+                self._timestamps.append(now)
+                return
+            # Window is full -- wait until the oldest call ages out.
+            # A tiny buffer (0.5s) avoids re-hitting the limit due to
+            # clock/network jitter right at the boundary.
+            wait = (self._timestamps[0] + self.period_seconds - now) + 0.5
+            if wait > 0:
+                if self.on_wait:
+                    self.on_wait(wait)
+                time.sleep(wait)
+            # Loop back around: re-check now that we've waited, since
+            # other timestamps may also have aged out by now.
+
+
+def _default_on_wait(wait_seconds: float) -> None:
+    """Default rate-limit notice -- printed straight to the terminal
+    since ``LlamaCppClient`` has no console/UI object of its own.
+    """
+    print(
+        f"\n[rate limit] request cap reached -- waiting "
+        f"{wait_seconds:.0f}s before the next call...",
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 class LlamaCppClient:
@@ -17,10 +80,24 @@ class LlamaCppClient:
         model: str,
         timeout: int = DEFAULT_LLM_TIMEOUT,
         api_key: Optional[str] = None,
+        rate_limit_per_minute: Optional[int] = None,
+        on_rate_limit_wait: Optional[Callable[[float], None]] = None,
+        backend: str = "llama_cpp",
     ):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
+        # v18.0.0: backend selector.  Most OpenAI-compatible servers
+        # (llama.cpp, Ollama, vLLM, OpenRouter, Groq, OpenAI itself)
+        # expose chat completions at ``/v1/chat/completions``.  Google
+        # AI Studio's OpenAI-compatible endpoint is the exception: its
+        # base URL already contains a version path segment
+        # (``/v1beta/openai``) and the chat completions path is just
+        # ``/chat/completions`` (no ``/v1`` prefix).  Setting
+        # ``backend="google_ai"`` switches the path used by ``chat`` /
+        # ``chat_stream`` / ``ping`` so the same client works against
+        # Google AI Studio without any URL mangling.
+        self.backend = backend
         # v15.5.1: optional API key.  When set, every outbound request
         # to the LLM endpoint carries an ``Authorization: Bearer <key>``
         # header.  This is what external OpenAI-compatible providers
@@ -30,11 +107,79 @@ class LlamaCppClient:
         # llama.cpp / Ollama / vLLM servers ignore it, so leaving it
         # ``None`` preserves the v14.1.0 behaviour exactly.
         self.api_key = api_key
+        # v17.0.3: optional client-side rate limiter.  When
+        # ``rate_limit_per_minute`` is set (e.g. 6, for Google AI
+        # Studio's free tier), every call to ``chat``/``chat_stream``
+        # blocks *before* sending the request once that many calls
+        # have already gone out within the trailing 60s, instead of
+        # relying on the server to reject the (N+1)th call with a 429.
+        self._rate_limiter: Optional[RateLimiter] = None
+        if rate_limit_per_minute and rate_limit_per_minute > 0:
+            self._rate_limiter = RateLimiter(
+                max_requests=rate_limit_per_minute,
+                period_seconds=60.0,
+                on_wait=on_rate_limit_wait or _default_on_wait,
+            )
         # v7.0.0: interrupt flag.  When set, the streaming loop checks
         # it between SSE lines and aborts early, so Ctrl+C (or a
         # browser-side "stop" button) takes effect within one chunk
         # instead of waiting for the whole generation to finish.
         self._interrupted = False
+
+    def _is_google_ai(self) -> bool:
+        """v18.0.1: detect Google AI Studio by backend OR by URL.
+
+        Users who configured ``backend: openai_compat`` (the pre-v18
+        way to use external OpenAI-compatible providers) with Google AI
+        Studio's URL would otherwise get ``/v1/chat/completions``
+        appended to a base URL that already contains ``/v1beta/openai``
+        -- producing a 404 / 400 from Google.  Auto-detecting by URL
+        means the correct path is used regardless of which backend
+        string the user put in their config.
+        """
+        if self.backend == "google_ai":
+            return True
+        return "generativelanguage.googleapis.com" in self.base_url
+
+    def _chat_path(self) -> str:
+        """v18.0.0: return the chat-completions path for this backend.
+
+        Most OpenAI-compatible servers use ``/v1/chat/completions``.
+        Google AI Studio's OpenAI-compatible endpoint is mounted at
+        ``https://generativelanguage.googleapis.com/v1beta/openai`` --
+        the version path segment is already in the base URL, so the
+        chat path is just ``/chat/completions`` (no ``/v1`` prefix).
+
+        v18.0.1: auto-detect Google AI Studio by URL (not just by
+        ``backend == "google_ai"``) so users who configured
+        ``backend: openai_compat`` also get the correct path.
+        """
+        if self._is_google_ai():
+            return "/chat/completions"
+        return "/v1/chat/completions"
+
+    def _throttle(self) -> None:
+        """Block until a request slot is available under the
+        configured rate limit. No-op when no limit is configured.
+        """
+        if self._rate_limiter is not None:
+            self._rate_limiter.acquire()
+
+    @staticmethod
+    def _parse_retry_after(err_body: str) -> Optional[float]:
+        """Best-effort extraction of a server-suggested retry delay
+        from a 429 response body (Google's error payload includes a
+        ``RetryInfo`` with a ``retryDelay`` like ``"41s"``).  Returns
+        ``None`` if nothing usable is found, in which case callers
+        should fall back to a fixed wait.
+        """
+        m = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', err_body)
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:
+                return None
+        return None
 
     def _auth_headers(self) -> Dict[str, str]:
         """v15.5.1: return the Authorization header dict when an api_key
@@ -56,7 +201,14 @@ class LlamaCppClient:
         """
         self._interrupted = True
 
-    def _post_json(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def _post_json(
+        self, path: str, payload: Dict[str, Any], _retried: bool = False,
+    ) -> Dict[str, Any]:
+        # v17.0.3: block here (not just before chat()/chat_stream())
+        # so the throttle also covers any future callers of
+        # _post_json, and so a 429-triggered retry (below) re-throttles
+        # correctly rather than firing immediately.
+        self._throttle()
         url = f"{self.base_url}{path}"
         data = json.dumps(payload).encode("utf-8")
         # v15.5.1: merge in the Authorization header when an api_key
@@ -80,6 +232,22 @@ class LlamaCppClient:
                 err_body = exc.read().decode("utf-8", errors="replace")
             except Exception:
                 err_body = ""
+            # v17.0.3: on 429 (rate limit exceeded), wait and retry
+            # once instead of surfacing an error straight away. This
+            # is a safety net for cases the client-side RateLimiter
+            # doesn't catch (quota shared across processes, a quota
+            # window that doesn't line up with our sliding window,
+            # etc.). We only retry once to avoid looping forever if
+            # the 429 has some other persistent cause.
+            if exc.code == 429 and not _retried:
+                wait = self._parse_retry_after(err_body) or 60.0
+                on_wait = (
+                    self._rate_limiter.on_wait
+                    if self._rate_limiter else _default_on_wait
+                )
+                on_wait(wait)
+                time.sleep(wait)
+                return self._post_json(path, payload, _retried=True)
             raise RuntimeError(
                 f"HTTP {exc.code} from {url}: {err_body[:400]}"
             ) from exc
@@ -106,7 +274,9 @@ class LlamaCppClient:
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
-        return self._post_json("/v1/chat/completions", payload)
+        # v18.0.0: use _chat_path() so google_ai backend hits
+        # /chat/completions instead of /v1/chat/completions.
+        return self._post_json(self._chat_path(), payload)
 
     def chat_stream(
         self,
@@ -114,6 +284,7 @@ class LlamaCppClient:
         tools: Optional[List[Dict[str, Any]]] = None,
         temperature: float = 0.4,
         max_tokens: int = 1024,
+        _retried: bool = False,
     ):
         """Stream a chat completion via SSE.
 
@@ -133,6 +304,11 @@ class LlamaCppClient:
         """
         self._interrupted = False  # clear on entry
 
+        # v17.0.3: block here (before building/sending the request) so
+        # we never fire the (N+1)th request within the configured
+        # rate-limit window -- see RateLimiter above.
+        self._throttle()
+
         payload: Dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -144,7 +320,7 @@ class LlamaCppClient:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
 
-        url = f"{self.base_url}/v1/chat/completions"
+        url = f"{self.base_url}{self._chat_path()}"
         data = json.dumps(payload).encode("utf-8")
         # v15.5.1: merge in the Authorization header when an api_key
         # is configured so openai_compat backends accept the streaming
@@ -171,6 +347,23 @@ class LlamaCppClient:
                 err_body = exc.read().decode("utf-8", errors="replace")
             except Exception:
                 err_body = ""
+            # v17.0.3: on 429, wait for the server-suggested (or a
+            # fixed 60s) delay and retry the whole streamed call once,
+            # instead of raising straight away. Mirrors the retry in
+            # _post_json(); see the comment there for why only once.
+            if exc.code == 429 and not _retried:
+                wait = self._parse_retry_after(err_body) or 60.0
+                on_wait = (
+                    self._rate_limiter.on_wait
+                    if self._rate_limiter else _default_on_wait
+                )
+                on_wait(wait)
+                time.sleep(wait)
+                yield from self.chat_stream(
+                    messages, tools=tools, temperature=temperature,
+                    max_tokens=max_tokens, _retried=True,
+                )
+                return
             raise RuntimeError(
                 f"HTTP {exc.code} from {url}: {err_body[:400]}"
             ) from exc
@@ -228,6 +421,18 @@ class LlamaCppClient:
                     "content": delta.get("content") or "",
                     "tool_calls": delta.get("tool_calls") or [],
                     "finish_reason": choice.get("finish_reason"),
+                    # v18.0.1: Gemini includes a ``thought_signature``
+                    # that MUST be round-tripped through the conversation
+                    # when function calling is used.  Without it, Gemini
+                    # rejects subsequent requests with HTTP 400:
+                    #   "Function call is missing a thought_signature
+                    #    in functionCall parts."
+                    # The signature may appear at the delta level (as a
+                    # sibling of ``tool_calls``) or at the choice level.
+                    # The runtime checks both locations and attaches the
+                    # signature to the accumulated tool_call objects.
+                    "delta_thought_signature": delta.get("thought_signature"),
+                    "choice_thought_signature": choice.get("thought_signature"),
                 }
 
     def ping(self) -> bool:
@@ -238,9 +443,17 @@ class LlamaCppClient:
         # only prints a warning.  Including the header keeps the
         # request consistent with the chat paths and avoids spurious
         # 401 responses being logged.
+        # v18.0.0: for the google_ai backend, hit the OpenAI-compatible
+        # ``/models`` endpoint (which Google AI Studio does expose)
+        # instead of the llama.cpp-specific ``/health``.  This makes the
+        # startup ping actually succeed against Google AI Studio, so the
+        # user does not see a misleading "server not responding" warning.
+        # v18.0.1: use _is_google_ai() (URL auto-detect) instead of
+        # just checking the backend string.
         try:
+            path = "/models" if self._is_google_ai() else "/health"
             req = urllib.request.Request(
-                f"{self.base_url}/health",
+                f"{self.base_url}{path}",
                 headers=self._auth_headers(),
                 method="GET",
             )
