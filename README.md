@@ -39,6 +39,7 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 - **Local-first** — talks to any `llama.cpp` server (or compatible endpoint) over a minimal OpenAI-style client; no external API keys required. The client backend (`llama_cpp`, `ollama`, `openai_compat`, `vllm`, `google_ai`) is configurable.
 - **Two primary agents** — `build` (default, makes changes) and `plan` (read-only planning/analysis).
 - **Rich tool set** — `read`, `write`, `edit`, `multiedit`, `patch`, `bash`, `glob`, `grep`, `symbol`, `list`, `todo`, `question`, `webfetch`, `webgrep`, `websearch`, `git`, `memory`, `snippet`, and `task` (sub-agent dispatch), plus any tools exposed by connected MCP servers.
+  - `read` natively parses `.xlsx` / `.xlsm` (via `openpyxl`), `.csv`, and `.tsv` files into a plain-text/tab-separated representation (sheet names, rows capped at 500 by default) instead of relying on shell one-liners; requires the `excel` extra.
   - `multiedit` applies several edits across one or more files atomically, in a single tool call.
   - `symbol` performs AST-aware symbol search (functions/classes/methods) for Python, with a regex-based fallback for JS/TS/Go/Rust/Java.
   - `git` wraps common git operations (status, diff, add, commit, log, branch, etc.) with sandboxed, structured JSON output; destructive operations still require permission approval.
@@ -96,6 +97,7 @@ Tema_Q-Agent/
 │   ├── cui_security.py        # red theme applied in --security mode
 │   ├── sample/                 # bundled read-only HTML templates (used by read/edit/list tools)
 │   ├── tools/                  # individual tool implementations
+│   │   ├── read.py               # file reads; native .xlsx/.xlsm/.csv/.tsv parsing (excel extra)
 │   │   ├── multiedit.py          # atomic batch edits across files
 │   │   ├── symbol.py             # AST-aware symbol search
 │   │   ├── git.py                # sandboxed git operations
@@ -132,6 +134,7 @@ pip install "temaq-agent[all]"      # everything below, in one go
 pip install "temaq-agent[browser]"  # Playwright-driven browser tool
 pip install "temaq-agent[yaml]"     # ~/.temaq/config.yaml support
 pip install "temaq-agent[tokens]"   # tiktoken-based token counting
+pip install "temaq-agent[excel]"    # openpyxl-based native .xlsx/.xlsm reading in the `read` tool
 ```
 
 If you plan to use `--browser`, also download Chromium once:
@@ -220,7 +223,7 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--server` | Launch a web server instead of the terminal CUI, so any device on the LAN can operate the agent from a browser |
 | `--host HOST` | Bind address for `--server` mode (default: `0.0.0.0`) |
 | `--port PORT` | TCP port for `--server` mode (default: `8765`) |
-| `--probe` | Output LLM inputs and outputs in the JSONL format used for training. |
+| `--probe` | Log the full conversation (system prompt, user/assistant turns, tool calls and results) as one JSONL line per session, in the SFT schema used by OpenAI / Axolotl / LLaMA-Factory, for building distillation datasets. Written to `~/.temaq/probe.jsonl` when pip-installed, or `probe.jsonl` next to `agent.py` when running from a cloned repo. |
 | `--nomemory` | Disable the persistent `memory` tool |
 | `--v9.0.0` | Disable MCP, hooks, checkpoints, the config file, and the added tools (`multiedit`, `git`, `symbol`, `memory`, `snippet`), reproducing the earlier fixed tool set |
 | `--no-mcp` | Don't start any configured MCP servers |
@@ -230,7 +233,7 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--version` | Print the version and exit |
 | `init` | Write a starter `config.yaml` to `~/.temaq/` and exit (`--force` to overwrite) |
 
-Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, `TEMAQ_MAX_STEPS`, `TEMAQ_AUTOMODE`, and per-tool network budgets (`TEMAQ_MAX_WEBFETCH_PER_TURN`, `TEMAQ_MAX_WEBSEARCH_PER_TURN`, `TEMAQ_MAX_WEBGREP_PER_TURN`).
+Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, `TEMAQ_MAX_STEPS`, `TEMAQ_AUTOMODE`, and per-tool per-turn call budgets (`TEMAQ_MAX_WEBFETCH_PER_TURN`, `TEMAQ_MAX_WEBSEARCH_PER_TURN`, `TEMAQ_MAX_WEBGREP_PER_TURN`, `TEMAQ_MAX_READ_PER_TURN`).
 
 ## Configuration
 
