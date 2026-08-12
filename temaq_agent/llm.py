@@ -461,3 +461,211 @@ class LlamaCppClient:
                 return r.status == 200
         except Exception:
             return False
+
+
+# v19.0.0: LLMClientWithFallback -------------------------------------------------
+#
+# Wraps a primary LlamaCppClient plus a list of fallback clients.  On
+# any exception from ``chat`` / ``chat_stream`` (EXCEPT rate-limit
+# waits, which are already handled by the inner client's RateLimiter --
+# we detect those by checking for the literal "[rate limit]" prefix in
+# the exception message), the next fallback client is tried in order.
+#
+# The wrapper exposes the same surface as LlamaCppClient (``chat``,
+# ``chat_stream``, ``interrupt``, ``ping``, ``base_url``, ``model``) so
+# callers can use it as a drop-in replacement.
+#
+# Design notes:
+#   * The ``base_url`` / ``model`` attributes proxy the ACTIVE client
+#     (the one that was last tried or is currently in use), so error
+#     messages and the ``ping()`` warning refer to the right endpoint.
+#   * ``interrupt()`` is forwarded to the active client only -- there is
+#     no need to interrupt fallbacks that are not currently running.
+#   * ``ping()`` pings ONLY the primary.  Fallbacks are tried lazily on
+#     the first real chat call, not at startup -- this matches the
+#     existing "ping is non-fatal" semantics and avoids slowing down
+#     startup when a fallback endpoint is down.
+
+class LLMClientWithFallback:
+    """v19.0.0: try each LLM endpoint in order until one succeeds.
+
+    Parameters
+    ----------
+    primary : LlamaCppClient
+        The first endpoint to try.
+    fallbacks : List[LlamaCppClient]
+        Additional endpoints tried in order if ``primary`` raises.
+        May be empty (in which case this behaves exactly like the
+        primary client).
+    on_fallback : Optional[Callable[[int, str, Exception], None]]
+        Called when a fallback is triggered.  Receives
+        ``(fallback_index, base_url, exception)``.  Default prints a
+        notice to stderr so the user sees the switch.
+    """
+
+    def __init__(
+        self,
+        primary: "LlamaCppClient",
+        fallbacks: Optional[List["LlamaCppClient"]] = None,
+        on_fallback: Optional[Callable[[int, str, Exception], None]] = None,
+    ):
+        self._clients: List["LlamaCppClient"] = [primary] + list(fallbacks or [])
+        self._active_idx = 0
+        self._on_fallback = on_fallback or self._default_on_fallback
+
+    @staticmethod
+    def _default_on_fallback(
+        idx: int, base_url: str, exc: Exception,
+    ) -> None:
+        print(
+            f"\n[llm fallback] primary endpoint error: {exc!r} -- "
+            f"switching to fallback #{idx + 1} ({base_url})...",
+            file=sys.stderr, flush=True,
+        )
+
+    @staticmethod
+    def _is_rate_limit_wait(exc: BaseException) -> bool:
+        """The inner client's RateLitter sleeps BEFORE sending the
+        request, so a rate-limit wait never surfaces as an exception
+        here.  However, the 429-retry path in ``_post_json`` /
+        ``chat_stream`` calls ``on_wait`` (which prints a notice) and
+        then sleeps and retries -- it only raises if the retry itself
+        fails.  We treat ANY exception whose message contains
+        ``"[rate limit]"`` or ``"429"`` as a rate-limit situation and
+        do NOT fall back, because the rate limit applies to the same
+        account/key on the same provider -- a fallback would just hit
+        the same quota.
+        """
+        msg = str(exc).lower()
+        return "rate limit" in msg or "429" in msg
+
+    # ----- LlamaCppClient-compatible surface --------------------------------
+
+    @property
+    def base_url(self) -> str:
+        return self._clients[self._active_idx].base_url
+
+    @property
+    def model(self) -> str:
+        return self._clients[self._active_idx].model
+
+    @property
+    def timeout(self) -> int:
+        return self._clients[self._active_idx].timeout
+
+    @property
+    def active_client(self) -> "LlamaCppClient":
+        """Return the currently-active inner client."""
+        return self._clients[self._active_idx]
+
+    def interrupt(self) -> None:
+        # Forward to all clients -- only the active one will be in a
+        # streaming loop, but interrupting the others is a no-op.
+        for c in self._clients:
+            try:
+                c.interrupt()
+            except Exception:
+                pass
+
+    def ping(self) -> bool:
+        # Only ping the primary.  Fallbacks are tried lazily.
+        return self._clients[0].ping()
+
+    def chat(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        temperature: float = 0.4,
+        max_tokens: int = 1024,
+    ) -> Dict[str, Any]:
+        last_exc: Optional[Exception] = None
+        for idx, client in enumerate(self._clients):
+            try:
+                self._active_idx = idx
+                return client.chat(
+                    messages, tools=tools,
+                    temperature=temperature, max_tokens=max_tokens,
+                )
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                if self._is_rate_limit_wait(exc):
+                    # Rate limit -- don't fall back; surface immediately.
+                    raise
+                if idx < len(self._clients) - 1:
+                    self._on_fallback(idx, client.base_url, exc)
+                else:
+                    # Last client -- re-raise.
+                    raise
+        # Should be unreachable, but keep mypy happy.
+        if last_exc:
+            raise last_exc
+        raise RuntimeError("LLMClientWithFallback: no clients configured")
+
+    def chat_stream(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        temperature: float = 0.4,
+        max_tokens: int = 1024,
+    ):
+        # If the active client's stream fails BEFORE yielding any chunk,
+        # we can transparently fall back to the next client.  If it fails
+        # AFTER yielding at least one chunk, we cannot fall back (the
+        # consumer has already seen partial output) -- we raise instead.
+        last_exc: Optional[Exception] = None
+        for idx, client in enumerate(self._clients):
+            try:
+                self._active_idx = idx
+                stream = client.chat_stream(
+                    messages, tools=tools,
+                    temperature=temperature, max_tokens=max_tokens,
+                )
+                # We need to peek whether the stream raises before the
+                # first yield.  Wrap it: if first chunk raises, try next
+                # client; otherwise, hand off the stream.
+                first_chunk = None
+                try:
+                    first_chunk = next(stream)
+                except StopIteration:
+                    # Empty stream -- treat as a successful call that
+                    # produced no output; hand off the (now-exhausted)
+                    # stream so the caller's for-loop does nothing.
+                    return
+                except KeyboardInterrupt:
+                    raise
+                except Exception as exc:
+                    last_exc = exc
+                    if self._is_rate_limit_wait(exc):
+                        raise
+                    if idx < len(self._clients) - 1:
+                        self._on_fallback(idx, client.base_url, exc)
+                        continue
+                    raise
+
+                # First chunk succeeded -- yield it then delegate the
+                # rest of the stream.
+                yield first_chunk
+                yield from stream
+                return
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:
+                # Catches exceptions from ``next(stream)`` that weren't
+                # already handled above (defensive).
+                last_exc = exc
+                if self._is_rate_limit_wait(exc):
+                    raise
+                if idx < len(self._clients) - 1:
+                    # on_fallback already called inside the inner try
+                    continue
+                raise
+        if last_exc:
+            raise last_exc
+        raise RuntimeError("LLMClientWithFallback: no clients configured")
+
+
+__all__ = [
+    "RateLimiter", "LlamaCppClient", "LLMClientWithFallback",
+]

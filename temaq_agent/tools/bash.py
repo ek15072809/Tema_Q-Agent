@@ -26,6 +26,40 @@ from . import Tool, ToolContext, confirm_overwrite, find_overwrite_targets
 from ..config import DENY, ASK
 
 
+# v19.0.1: process-level deny-list of commands that have timed out.
+# When a bash command hits the hard timeout (MAX_TOOL_TIMEOUT_SECONDS),
+# its command string is added to this set.  Any subsequent call with
+# the SAME command (after stripping whitespace) is rejected instantly
+# without spawning a subprocess, and the LLM is told to NOT retry.
+# This breaks the "node server.js -> timeout -> retry -> timeout -> ..."
+# doom-loop pattern.
+#
+# The deny-list is process-global (module-level) so it persists across
+# tool calls within the same agent session.  It is intentionally NOT
+# persisted to disk -- a fresh process starts with an empty list.
+#
+# We key on the stripped command string.  This is simple and catches
+# exact retries.  Near-duplicates (e.g. with extra spaces, or with a
+# different argument) are NOT caught -- but the doom-loop pattern is
+# almost always an exact retry, so this is sufficient.
+_TIMEOUT_BLOCKED_COMMANDS: set = set()
+
+
+def _is_command_timeout_blocked(cmd: str) -> bool:
+    """v19.0.1: return True if *cmd* previously timed out and is blocked."""
+    return cmd.strip() in _TIMEOUT_BLOCKED_COMMANDS
+
+
+def _block_command_after_timeout(cmd: str) -> None:
+    """v19.0.1: add *cmd* to the timeout deny-list."""
+    _TIMEOUT_BLOCKED_COMMANDS.add(cmd.strip())
+
+
+# v19.0.1: marker key in the result dict so the runtime can detect a
+# timeout-blocked result and inject an additional system-level warning.
+TIMEOUT_BLOCKED_FLAG = "_blocked_by_timeout"
+
+
 # v13.0.0: matches a token that begins with ``skill/`` (after optional
 # leading ``./``).
 _SKILL_TOKEN_RE = re.compile(r"^(?:\./)?skill/.*$")
@@ -171,6 +205,46 @@ class BashTool(Tool):
     def execute(self, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
         cmd = args["command"]
         timeout = int(args.get("timeout", 60))
+        # v19.0.0: clamp the LLM-supplied timeout to the hard cap
+        # (MAX_TOOL_TIMEOUT_SECONDS, default 120s).  This prevents the
+        # model from passing ``timeout=600`` to keep a runaway server
+        # alive (e.g. ``node server.js``) and blocking the agent for
+        # 10 minutes.  The clamp is silent -- the LLM does not see a
+        # difference, the command just dies earlier.
+        from ..config import MAX_TOOL_TIMEOUT_SECONDS
+        if timeout > MAX_TOOL_TIMEOUT_SECONDS:
+            timeout = MAX_TOOL_TIMEOUT_SECONDS
+        if timeout < 1:
+            timeout = 1
+        # v19.0.1: check the timeout deny-list BEFORE doing anything
+        # else.  If this exact command previously timed out, reject
+        # it instantly with a strong warning so the LLM stops
+        # retrying the same long-running command.
+        if _is_command_timeout_blocked(cmd):
+            return {
+                "error": (
+                    f"BLOCKED: this command previously timed out "
+                    f"(exceeded the {MAX_TOOL_TIMEOUT_SECONDS}s hard "
+                    f"timeout) and has been added to the session's "
+                    f"deny-list.  It will NOT be executed again.  "
+                    f"Do NOT retry the same command -- it is almost "
+                    f"certainly a long-running process (server, "
+                    f"watcher, REPL, tail -f, etc.) that does not "
+                    f"terminate on its own.  Instead: (1) if you "
+                    f"need the process to keep running, background it "
+                    f"with `&` and redirect output to a file you can "
+                    f"read later; (2) if you need a one-shot result, "
+                    f"add flags like `--once`, `-c`, `--port`, or "
+                    f"pipe input; (3) if you were trying to test "
+                    f"something, use a different approach (e.g. "
+                    f"`python -c '...'` instead of starting a REPL)."
+                ),
+                "stdout": "",
+                "stderr": "",
+                "exitCode": -1,
+                TIMEOUT_BLOCKED_FLAG: True,
+                "blockedCommand": cmd,
+            }
         # v14.0.0: detect skill script run BEFORE rewriting paths, so
         # the skill/ prefix is still present for detection.
         skill_root, script_path = _detect_skill_script_run(cmd, ctx.workdir)
@@ -228,8 +302,49 @@ class BashTool(Tool):
                 err = err[:4000] + f"\n... [truncated, {len(proc.stderr)} chars total]"
             return {"stdout": out, "stderr": err, "exitCode": proc.returncode}
         except subprocess.TimeoutExpired:
-            return {"error": f"timeout after {timeout}s", "stdout": "",
-                    "stderr": "", "exitCode": -1}
+            # v19.0.1: add the command to the session's timeout
+            # deny-list so subsequent calls with the SAME command are
+            # rejected instantly (see the top of execute()).  This
+            # breaks the doom-loop where the LLM retries the same
+            # long-running command after a timeout.
+            _block_command_after_timeout(cmd)
+            # Collect any partial output that was captured before the
+            # timeout.  subprocess.run with capture_output=True does
+            # NOT populate stdout/stderr on TimeoutExpired in 3.9-3.11,
+            # but it DOES in 3.12+.  We read them defensively.
+            partial_out = ""
+            partial_err = ""
+            try:
+                partial_out = (proc.stdout or "")[:4000] if proc else ""
+            except Exception:
+                pass
+            try:
+                partial_err = (proc.stderr or "")[:4000] if proc else ""
+            except Exception:
+                pass
+            return {
+                "error": (
+                    f"TIMEOUT: command was FORCE-KILLED after "
+                    f"{timeout}s (hard cap: {MAX_TOOL_TIMEOUT_SECONDS}s). "
+                    f"The process did not terminate on its own -- it was "
+                    f"almost certainly a long-running command (server, "
+                    f"watcher, REPL, `tail -f`, `node`/`python` without "
+                    f"args, `npm run dev`, etc.).  This exact command has "
+                    f"been added to the session deny-list and will NOT "
+                    f"run again.  Do NOT retry it.  Instead: (1) "
+                    f"background it with `&` and redirect output to a "
+                    f"file you can read later; (2) add `--once`, `-c`, "
+                    f"`--port`, or pipe input to make it terminate; "
+                    f"(3) use a different tool (e.g. `read` the script "
+                    f"instead of running it)."
+                ),
+                "stdout": partial_out,
+                "stderr": partial_err,
+                "exitCode": -1,
+                TIMEOUT_BLOCKED_FLAG: True,
+                "timedOutAfter": timeout,
+                "blockedCommand": cmd,
+            }
         except Exception as exc:
             return {"error": f"bash failed: {exc}", "stdout": "",
                     "stderr": "", "exitCode": -1}

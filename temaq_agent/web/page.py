@@ -955,6 +955,110 @@ $terminal.addEventListener("click", () => {{
 }});
 
 // ---------------------------------------------------------------------------
+// v19.0.0: client-side console error capture + drag-and-drop file upload
+// ---------------------------------------------------------------------------
+
+// Capture uncaught JavaScript errors and unhandled promise rejections.
+// These are POSTed to /client_error so the server can log them (and,
+// in --browser mode, surface them to the agent's console_errors list).
+window.addEventListener("error", (ev) => {{
+  try {{
+    const payload = {{
+      type: "error",
+      message: ev.message || String(ev),
+      filename: ev.filename || "",
+      lineno: ev.lineno || 0,
+      colno: ev.colno || 0,
+      stack: (ev.error && ev.error.stack) || "",
+    }};
+    fetch("/client_error", {{
+      method: "POST",
+      headers: {{"Content-Type": "application/json"}},
+      body: JSON.stringify(payload),
+    }}).catch(() => {{}});
+  }} catch (e) {{}}
+}});
+
+window.addEventListener("unhandledrejection", (ev) => {{
+  try {{
+    const reason = ev.reason;
+    const payload = {{
+      type: "unhandledrejection",
+      message: (reason && reason.message) || String(reason),
+      stack: (reason && reason.stack) || "",
+    }};
+    fetch("/client_error", {{
+      method: "POST",
+      headers: {{"Content-Type": "application/json"}},
+      body: JSON.stringify(payload),
+    }}).catch(() => {{}});
+  }} catch (e) {{}}
+}});
+
+// Drag-and-drop: when the user drags a file over the terminal area,
+// highlight it; when they drop, read the file as text (for text files)
+// or base64 (for binary files) and POST it to /upload.  The server
+// saves it to the workspace and the agent can then read it.
+// This is useful for attaching screenshots, CSVs, etc. without
+// copy-pasting.
+let dragCounter = 0;
+const $term = document.getElementById("terminal");
+if ($term) {{
+  $term.addEventListener("dragenter", (ev) => {{
+    ev.preventDefault();
+    dragCounter++;
+    $term.style.outline = "2px dashed #56B6C2";
+    $term.style.outlineOffset = "-4px";
+  }});
+  $term.addEventListener("dragleave", (ev) => {{
+    ev.preventDefault();
+    dragCounter--;
+    if (dragCounter <= 0) {{
+      $term.style.outline = "";
+      dragCounter = 0;
+    }}
+  }});
+  $term.addEventListener("dragover", (ev) => {{
+    ev.preventDefault();  // allow drop
+  }});
+  $term.addEventListener("drop", (ev) => {{
+    ev.preventDefault();
+    dragCounter = 0;
+    $term.style.outline = "";
+    const files = ev.dataTransfer && ev.dataTransfer.files;
+    if (!files || files.length === 0) return;
+    // Upload each dropped file.  We use FormData so the server can
+    // handle both text and binary files uniformly.
+    for (let i = 0; i < files.length; i++) {{
+      const file = files[i];
+      const formData = new FormData();
+      formData.append("file", file, file.name);
+      fetch("/upload", {{
+        method: "POST",
+        body: formData,
+      }}).then((r) => r.json()).then((data) => {{
+        if (data.error) {{
+          const span = document.createElement("span");
+          span.style.color = "#f38ba8";
+          span.textContent = "upload failed: " + data.error;
+          document.getElementById("output").appendChild(span);
+        }} else {{
+          const span = document.createElement("span");
+          span.style.color = "#a6da95";
+          span.textContent = "uploaded: " + (data.path || file.name);
+          document.getElementById("output").appendChild(span);
+        }}
+      }}).catch((err) => {{
+        const span = document.createElement("span");
+        span.style.color = "#f38ba8";
+        span.textContent = "upload failed: " + String(err);
+        document.getElementById("output").appendChild(span);
+      }});
+    }}
+  }});
+}}
+
+// ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 window.addEventListener("DOMContentLoaded", () => {{

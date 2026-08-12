@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 import traceback
@@ -41,6 +42,87 @@ from .tokenizer import estimate_tokens, estimate_messages_tokens
 
 
 ACTIVE_RUNTIME: List[Optional["AgentRuntime"]] = [None]
+
+
+# v19.0.0: language detection by script.  Used to inject a
+# ``RESPOND_IN_LANGUAGE: <lang>`` reminder at the end of the messages
+# list so the LLM is reminded on EVERY iteration which language to use.
+# Detection is by character script (Hiragana/Katakana → Japanese,
+# Hangul → Korean, Hanzi → Chinese), not by locale or by NLP -- this
+# is fast, deterministic, and works for the common case.  When the
+# user's message is mixed-script or ambiguous, we fall back to English.
+import unicodedata
+
+
+def _detect_language(text: str) -> str:
+    """v19.0.0: detect the dominant script of ``text`` and return a
+    language code.
+
+    Returns one of: ``"japanese"``, ``"korean"``, ``"chinese"``,
+    ``"english"``.  Detection is by counting characters in each script
+    family; the majority wins.  If no CJK characters are present,
+    returns ``"english"`` (the default).
+
+    This is intentionally simple -- it does NOT distinguish between
+    Simplified and Traditional Chinese, and it treats any Hanzi
+    (including Japanese Kanji) as Chinese unless Hiragana/Katakana are
+    also present (in which case it's Japanese).
+    """
+    if not text:
+        return "english"
+    hira_kata = 0  # Hiragana + Katakana → Japanese
+    hangul = 0     # Hangul → Korean
+    hanzi = 0      # Hanzi / CJK Unified → Chinese (or Japanese Kanji)
+    latin = 0
+    for ch in text:
+        cp = ord(ch)
+        # Hiragana: U+3040-U+309F, Katakana: U+30A0-U+30FF
+        if 0x3040 <= cp <= 0x30FF:
+            hira_kata += 1
+        # Hangul Syllables: U+AC00-U+D7AF
+        elif 0xAC00 <= cp <= 0xD7AF:
+            hangul += 1
+        # CJK Unified Ideographs: U+4E00-U+9FFF
+        elif 0x4E00 <= cp <= 0x9FFF:
+            hanzi += 1
+        elif ch.isalpha():
+            latin += 1
+    # If Hiragana/Katakana present, it's Japanese (Kanji is also used
+    # in Japanese, but the presence of kana is disambiguating).
+    if hira_kata > 0:
+        return "japanese"
+    if hangul > 0:
+        return "korean"
+    if hanzi > 0:
+        return "chinese"
+    return "english"
+
+
+# v19.0.0: detect invalid tool calls.  The LLM sometimes emits
+# malformed tool calls when it is confused about the tool-call format
+# -- e.g. ``call:default_api:list{path: "src"}`` (a function-call
+# syntax from another framework) or empty tool names.  These never
+# produce useful results and the LLM should be told to retry.
+_INVALID_TOOL_CALL_PATTERNS = [
+    # ``call:default_api:...`` -- looks like a function-call syntax
+    # from another agent framework leaking into the tool name.
+    re.compile(r"^call:default_api:"),
+    # ``default_api:`` prefix
+    re.compile(r"^default_api:"),
+]
+
+
+def _is_invalid_tool_call(tname: str, targs: Dict[str, Any]) -> bool:
+    """v19.0.0: return True if the tool call looks malformed."""
+    if not tname or not tname.strip():
+        return True
+    for pat in _INVALID_TOOL_CALL_PATTERNS:
+        if pat.match(tname):
+            return True
+    # ``_parse_error`` is set by the caller when JSON parsing failed.
+    if isinstance(targs, dict) and "_parse_error" in targs:
+        return True
+    return False
 
 
 # v10.2.0: PermissionRedirect exception.
@@ -209,10 +291,42 @@ class AgentRuntime:
         self._base_system: Optional[str] = None
 
         sys_parts = [agent.system_prompt]
+        # v19.0.0: enriched ENVIRONMENT block.  The original v16 version
+        # only included the workspace path; the LLM was making
+        # assumptions about the OS / shell / Python version that
+        # sometimes led to platform-inappropriate commands (e.g.
+        # suggesting ``ls -la`` on Windows, or assuming Python 3.10
+        # syntax on 3.9).  We now include:
+        #   * workspace (absolute path)
+        #   * OS / platform (linux / darwin / win32)
+        #   * Python version
+        #   * current shell (from $SHELL, best-effort)
+        #   * whether the agent is pip-installed or cloned-repo
+        #   * current working directory at launch time
+        import platform as _platform
+        import sys as _sys
+        try:
+            shell_env = os.environ.get("SHELL") or os.environ.get("COMSPEC") or "(unknown)"
+        except Exception:
+            shell_env = "(unknown)"
+        from .config import IS_PIP_INSTALLED as _is_pip
+        # v19.0.0: best-effort launch cwd.  ``Path.cwd()`` can raise
+        # FileNotFoundError if the process's cwd was deleted out from
+        # under it (common in test environments).  Fall back to the
+        # workspace path in that case.
+        try:
+            launch_cwd = str(Path.cwd())
+        except Exception:
+            launch_cwd = str(workspace)
         sys_parts.append(
             f"\n\n--- ENVIRONMENT ---\n"
             f"workspace: {workspace}\n"
             f"all file operations are restricted to this workspace.\n"
+            f"os: {_platform.system()} {_platform.release()} ({_platform.machine()})\n"
+            f"python: {_sys.version.split()[0]}\n"
+            f"shell: {shell_env}\n"
+            f"install mode: {'pip-installed' if _is_pip else 'cloned-repo'}\n"
+            f"launch cwd: {launch_cwd}\n"
         )
         if rules_text.strip():
             sys_parts.append(
@@ -337,11 +451,37 @@ class AgentRuntime:
         iterations and multiple tool calls -- they all share the same
         budget.  When the user sends the NEXT prompt, this method is
         called again and all budgets are refreshed.
+
+        v19.0.0: also reset the consecutive-bash counter and the
+        tool-result cache.  The consecutive-bash counter is used to
+        enforce MAX_CONSECUTIVE_BASH (default 3) -- if the LLM calls
+        bash N times in a row without any other tool in between, the
+        N+1th call is blocked.  The tool-result cache stores results
+        of (tool, args) pairs already executed this turn so duplicate
+        calls return the cached result instead of re-running.
         """
         # v5.8.0: per-turn network-tool call budget.
         self._tool_call_counts: Dict[str, int] = {}
         # v10.1.0: per-turn read() history for duplicate-range detection.
         self._read_history: List[tuple] = []
+        # v19.0.0: consecutive-bash counter.  Incremented on every
+        # bash call, reset to 0 whenever a non-bash tool is called.
+        # When this reaches MAX_CONSECUTIVE_BASH, the next bash call
+        # is blocked.
+        self._consecutive_bash_count: int = 0
+        # v19.0.0: tool-result cache.  Keyed by (tool_name, args_hash).
+        # Stores the result dict so a duplicate call within the same
+        # turn returns the cached result instead of re-executing.
+        # This is the primary mechanism for "read once, refer back"
+        # -- when the LLM calls read(filePath='foo.py') twice in the
+        # same turn, the second call returns the cached content
+        # without re-reading the file.
+        self._tool_result_cache: Dict[str, Dict[str, Any]] = {}
+        # v19.0.0: per-turn list of tool calls (name, args_summary)
+        # for the "don't repeat the same tool" warning.  When the LLM
+        # tries to call the exact same (name, args) twice, we return
+        # the cached result and append a hint.
+        self._tool_call_history: List[tuple] = []
 
     # ----- tool dispatch -------------------------------------------------
 
@@ -353,9 +493,74 @@ class AgentRuntime:
         if name.startswith("mcp__") and self.mcp_registry is not None:
             return self.mcp_registry.call(name, args)
 
+        # v19.0.0: tool-result cache.  If the EXACT same (name, args)
+        # was already executed in this turn, return the cached result
+        # without re-running the tool.  This is the primary mechanism
+        # for "read once, refer back" -- when the LLM calls
+        # read(filePath='foo.py') twice in the same turn (a common
+        # pattern when it forgets it already has the content), the
+        # second call returns the cached content instantly, saving an
+        # API round-trip and a tool execution.
+        # We DO NOT cache:
+        #   * write / edit / multiedit / patch -- mutating tools
+        #     whose effect depends on the current file state.
+        #   * bash -- side-effects are not idempotent.
+        #   * websearch / webfetch / webgrep -- the network may return
+        #     different results; we want fresh data on retry.
+        #   * tools that ask for permission (question, browser click)
+        #     -- these interact with the user.
+        _NON_CACHEABLE = {
+            "write", "edit", "multiedit", "patch", "bash",
+            "websearch", "webfetch", "webgrep", "question",
+            "git", "memory", "snippet", "todo", "task",
+        }
+        if name not in _NON_CACHEABLE:
+            try:
+                args_key = json.dumps(args, sort_keys=True, default=str)
+            except Exception:
+                args_key = str(args)
+            cache_key = f"{name}:{args_key}"
+            cached = self._tool_result_cache.get(cache_key)
+            if cached is not None:
+                # Return a copy with a hint so the LLM knows it was
+                # served from cache (and should not re-call).
+                result = dict(cached)
+                result["_cached"] = True
+                result["_cache_hint"] = (
+                    "This result was served from the per-turn cache "
+                    "because you already called this tool with the "
+                    "same arguments in this turn.  Refer to the "
+                    "content above -- do NOT call this tool again "
+                    "with the same arguments."
+                )
+                return result
+
         tool = self.registry.get(name)
         if not tool:
             return {"error": f"unknown tool: {name}"}
+
+        # v19.0.0: consecutive-bash counter.  If the LLM calls bash
+        # MAX_CONSECUTIVE_BASH times in a row (no other tool in
+        # between), block the next bash call.  This stops the pattern
+        # where the LLM chains shell commands indefinitely (e.g.
+        # ``node server.js`` -> ``ps`` -> ``kill`` -> ``node ...``)
+        # instead of using the dedicated file tools.
+        from .config import MAX_CONSECUTIVE_BASH
+        if name == "bash":
+            if self._consecutive_bash_count >= MAX_CONSECUTIVE_BASH:
+                return {
+                    "error": (
+                        f"bash consecutive-call limit reached "
+                        f"({MAX_CONSECUTIVE_BASH} in a row).  Use a "
+                        f"file tool (read/edit/write) or a different "
+                        f"tool before calling bash again.  This "
+                        f"prevents runaway shell chains."
+                    )
+                }
+            self._consecutive_bash_count += 1
+        else:
+            # Any non-bash tool resets the consecutive counter.
+            self._consecutive_bash_count = 0
 
         # v5.8.0: per-turn budget for network-heavy tools (webfetch,
         # websearch, webgrep).  Enforced here -- before any network I/O --
@@ -364,6 +569,7 @@ class AgentRuntime:
         # config.TOOL_CALL_BUDGETS.
         # v11.1.0: the budget resets with each new user prompt (see
         # _reset_per_turn_state, called at the top of step()).
+        # v19.0.0: bash now also has a budget (default 8/turn).
         budget = TOOL_CALL_BUDGETS.get(name)
         if budget is not None:
             used = self._tool_call_counts.get(name, 0) + 1
@@ -493,6 +699,19 @@ class AgentRuntime:
                 self.hooks.post_tool(name, args, result)
             # v10.0.0: stats.
             SESSION_STATS["tool_calls"] = SESSION_STATS.get("tool_calls", 0) + 1
+            # v19.0.0: cache successful non-mutating results so a
+            # duplicate call within the same turn returns instantly.
+            # We cache only results without an "error" key, and only
+            # for tools not in _NON_CACHEABLE (defined above).
+            if "error" not in result and name not in _NON_CACHEABLE:
+                try:
+                    args_key = json.dumps(args, sort_keys=True, default=str)
+                except Exception:
+                    args_key = str(args)
+                cache_key = f"{name}:{args_key}"
+                # Store a shallow copy so the cached entry is not
+                # mutated by the caller.
+                self._tool_result_cache[cache_key] = dict(result)
             return result
         except PermissionRedirect:
             # v10.2.0: must NOT be swallowed by the broad except below.
@@ -762,6 +981,14 @@ class AgentRuntime:
         # budget and a fresh read-duplicate-detection history.
         self._reset_per_turn_state()
 
+        # v19.0.0: detect the user's language from the prompt text and
+        # store it.  This is injected as a ``RESPOND_IN_LANGUAGE``
+        # reminder at the end of the messages list on every LLM call
+        # iteration, so the model is constantly reminded which language
+        # to use.  This is the runtime-level enforcement that backs up
+        # the LANGUAGE_RULE in the system prompt.
+        self._detected_language = _detect_language(user_text)
+
         self.session.add("user", user_text)
         self.session.save()
 
@@ -797,6 +1024,13 @@ class AgentRuntime:
 
         steps = 0
         final_text = ""
+        # v19.0.0: retry counter for invalid LLM output.  When the LLM
+        # emits an empty response or malformed tool calls, we retry up
+        # to 2 times within the same step (without consuming a step
+        # iteration) by injecting a correction message and re-calling.
+        # This counter tracks how many retries have been used this step.
+        invalid_retry_count = 0
+        MAX_INVALID_RETRIES = 2
         while steps < self.max_steps:
             steps += 1
             # v9.0.0: summarise prior turns to reduce context.  The
@@ -811,6 +1045,27 @@ class AgentRuntime:
                 [{"role": "system", "content": self.full_system}]
                 + history
             )
+            # v19.0.0: append a language reminder at the END of the
+            # messages list.  This is the most effective position
+            # because the LLM attends strongly to the last messages.
+            # We use the "system" role because mid-conversation system
+            # messages are supported by the Jinja chat template and
+            # are treated as high-priority instructions.  The reminder
+            # is NOT stored in session.messages, so it does not
+            # pollute the conversation history or the probe dataset.
+            detected_lang = getattr(self, "_detected_language", "english")
+            if detected_lang and detected_lang != "english":
+                messages.append({
+                    "role": "system",
+                    "content": (
+                        f"RESPOND_IN_LANGUAGE: {detected_lang}. "
+                        f"You MUST write your final answer, all "
+                        f"narration, summaries, and error messages in "
+                        f"{detected_lang}.  Code, file paths, and "
+                        f"command names stay in English.  This is a "
+                        f"hard rule -- do not switch to English."
+                    ),
+                })
             tools_schema = self.agent.to_json_schema_tools(self.registry)
             # v10.0.0: append MCP tool schemas so the LLM can call them.
             if self.mcp_registry is not None and self.mcp_registry.has_tools():
@@ -941,10 +1196,69 @@ class AgentRuntime:
                 if not tc.get("id"):
                     tc["id"] = f"call_stream_{i}"
 
+            # v19.0.0: capture the chain-of-thought (CoT) BEFORE
+            # strip_thinking discards it.  The raw ``stream_buf`` may
+            # contain thinking tags (``...``, Gemma-4
+            # channel blocks, etc.).  We use ``thinking.parse_model_output``
+            # to split the raw text into ``(thinking, answer)``.  The
+            # ``thinking`` part is stored on the assistant message as a
+            # ``thinking`` field so the probe logger can include it in
+            # the distillation dataset.  The ``answer`` part becomes
+            # the visible content (same as before).
+            raw_thinking: Optional[str] = None
+            try:
+                from .thinking import parse_model_output
+                raw_thinking, _parsed_answer = parse_model_output(content)
+            except Exception:
+                raw_thinking = None
+
             # Strip thinking tags (Gemma-4 channels + XML tags) for display.
             visible_content = strip_thinking(content)
             if has_thinking_tags(content):
                 content = visible_content
+
+            # v19.0.0: retry on invalid LLM output.  Two cases:
+            #   1. Empty output (no content AND no tool_calls) -- the
+            #      LLM returned nothing useful.
+            #   2. All tool calls are malformed (empty name, or
+            #      ``call:default_api:...`` syntax, or JSON parse error
+            #      in arguments).
+            # In both cases, we inject a correction message and retry
+            # up to MAX_INVALID_RETRIES times.  The retry does NOT
+            # consume a step iteration (we decrement ``steps`` back).
+            is_empty_output = (not content.strip()) and (not tool_calls)
+            all_tools_invalid = bool(tool_calls) and all(
+                _is_invalid_tool_call(
+                    tc.get("function", {}).get("name", ""),
+                    {},
+                )
+                for tc in tool_calls
+            )
+            detected_lang = getattr(self, "_detected_language", "english")
+            if (is_empty_output or all_tools_invalid) and \
+                    invalid_retry_count < MAX_INVALID_RETRIES:
+                invalid_retry_count += 1
+                reason = (
+                    "empty output (no content and no tool calls)"
+                    if is_empty_output
+                    else f"malformed tool calls (all {len(tool_calls)} "
+                        f"calls had invalid names or arguments)"
+                )
+                # Add a system correction message so the LLM knows why
+                # its previous response was rejected.  We use "system"
+                # role so it is treated as an instruction, not a user
+                # message.
+                self.session.add("system", (
+                    f"[invalid-response-retry] Your previous response "
+                    f"was invalid: {reason}.  Please retry.  If you "
+                    f"intended to call a tool, use the exact tool name "
+                    f"and valid JSON arguments as documented in the "
+                    f"system prompt.  If you intended to answer, write "
+                    f"the answer in {detected_lang}."
+                ))
+                # Don't consume a step iteration for the retry.
+                steps -= 1
+                continue
 
             # v1.3.0: suppress large code blocks from the CUI.
             # If we've already written files this turn, OR the content has
@@ -974,7 +1288,15 @@ class AgentRuntime:
 
             if not tool_calls:
                 final_text = content
-                self.session.add("assistant", content)
+                # v19.0.0: pass ``thinking`` to the session so the
+                # probe logger can include the CoT in the distillation
+                # dataset.  The ``thinking`` kwarg is optional -- the
+                # session stores it on the message dict, and the probe
+                # reads it from there.
+                self.session.add(
+                    "assistant", content,
+                    thinking=raw_thinking if raw_thinking else None,
+                )
                 break
 
             # Reconstruct a message-shaped dict so the session's
@@ -982,8 +1304,16 @@ class AgentRuntime:
             # the same shape it had under the non-streaming client.
             msg = {"role": "assistant", "content": content,
                    "tool_calls": tool_calls}
-            self.session.add("assistant", content,
-                             tool_calls=tool_calls, raw_message=msg)
+            # v19.0.0: include the raw thinking in the raw_message so
+            # the probe logger (which reads raw_message if present, or
+            # falls back to the stored fields) can access it.
+            if raw_thinking:
+                msg["thinking"] = raw_thinking
+            self.session.add(
+                "assistant", content,
+                tool_calls=tool_calls, raw_message=msg,
+                thinking=raw_thinking if raw_thinking else None,
+            )
 
             # doom-loop check
             sig = json.dumps(
@@ -1071,7 +1401,19 @@ class AgentRuntime:
                     wrote_files_this_turn = True
 
                 result_str = json.dumps(result, ensure_ascii=False)
-                if len(result_str) > 6000:
+                # v19.0.0: bypass the 6000-char truncation when the
+                # tool explicitly marks the result as a "complete read"
+                # (via the ``_complete_read`` flag set by the read tool
+                # for spreadsheet / CSV / TSV files).  These formats are
+                # dense and the LLM needs the full content to understand
+                # them -- truncation was the root cause of the "LLM
+                # doesn't understand the file" bug.  We still cap at a
+                # generous 200 KB to bound memory use.
+                is_complete_read = isinstance(result, dict) and \
+                    result.get("_complete_read") is True
+                if is_complete_read and len(result_str) <= 200_000:
+                    pass  # keep full result
+                elif len(result_str) > 6000:
                     result_str = result_str[:6000] + "...[truncated]"
                 self._render_tool_result(console, tname, result)
                 self.session.add("tool", result_str,

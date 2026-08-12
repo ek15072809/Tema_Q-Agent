@@ -96,6 +96,15 @@ class _BrowserController:
         self._cmd_queue: "queue.Queue" = queue.Queue()
         self._result_queue: "queue.Queue" = queue.Queue()
         self._stop_worker = threading.Event()
+        # v19.0.0: console-message and page-error capture.  These are
+        # populated by ``page.on("console", ...)`` and
+        # ``page.on("pageerror", ...)`` handlers registered inside
+        # ``_worker_loop`` after the page is created.  ``snapshot`` and
+        # ``get_console_errors`` read them.  We keep the last 50 entries
+        # (FIFO) so a long session does not consume unbounded memory.
+        self._console_messages: list = []
+        self._page_errors: list = []
+        self._console_max = 50
 
     # ----- lifecycle -----------------------------------------------------
 
@@ -234,6 +243,40 @@ class _BrowserController:
             # window.open, etc.) so the agent's attention stays on the
             # single controlled page.
             self._page.on("popup", lambda p: p.close())
+            # v19.0.0: capture console messages and page errors so the
+            # agent can debug JavaScript issues on the page it is
+            # controlling.  These are surfaced in the ``snapshot``
+            # output (last 10 entries) and via the dedicated
+            # ``get_console_errors`` action.  We keep only the last
+            # ``self._console_max`` entries to bound memory use.
+            def _on_console(msg):
+                try:
+                    entry = {
+                        "type": msg.type,  # 'log', 'error', 'warning', etc.
+                        "text": msg.text,
+                        "url": msg.location.get("url", "") if hasattr(msg, "location") else "",
+                        "line": msg.location.get("lineNumber", 0) if hasattr(msg, "location") else 0,
+                    }
+                    self._console_messages.append(entry)
+                    if len(self._console_messages) > self._console_max:
+                        self._console_messages = self._console_messages[-self._console_max:]
+                except Exception:
+                    pass
+
+            def _on_pageerror(err):
+                try:
+                    entry = {
+                        "type": "pageerror",
+                        "text": str(err),
+                    }
+                    self._page_errors.append(entry)
+                    if len(self._page_errors) > self._console_max:
+                        self._page_errors = self._page_errors[-self._console_max:]
+                except Exception:
+                    pass
+
+            self._page.on("console", _on_console)
+            self._page.on("pageerror", _on_pageerror)
             self._result_queue.put(None)  # signal: init success
         except Exception as exc:
             self._result_queue.put(exc)
@@ -444,12 +487,34 @@ class _BrowserController:
         if len(text) > max_chars:
             text = text[:max_chars] + "\n...[truncated]"
             truncated = True
+        # v19.0.0: append the most recent console errors / page errors
+        # so the LLM can see JavaScript failures without needing a
+        # separate action.  We surface only ``error`` / ``warning`` /
+        # ``pageerror`` entries (not ``log`` / ``info``) and only the
+        # last 10 to keep the snapshot compact.
+        recent_errors = []
+        for entry in (self._page_errors or [])[-5:]:
+            recent_errors.append(f"[pageerror] {entry.get('text', '')}")
+        for entry in (self._console_messages or [])[-10:]:
+            if entry.get("type") in ("error", "warning"):
+                recent_errors.append(
+                    f"[console.{entry.get('type')}] {entry.get('text', '')}"
+                )
+        console_block = ""
+        if recent_errors:
+            console_block = (
+                "\n\n--- console errors (last 10) ---\n"
+                + "\n".join(recent_errors)
+            )
         return {
             "url": url,
             "title": title,
-            "text": text,
+            "text": text + console_block,
             "truncated": truncated,
             "chars": len(text),
+            # v19.0.0: also return the raw console/error lists so the
+            # LLM can inspect them programmatically if needed.
+            "console_errors": recent_errors,
         }
 
     def click(self, selector: str, timeout_ms: int = 10000) -> Dict[str, Any]:
@@ -618,6 +683,65 @@ class _BrowserController:
             "count": len(elements),
         }
 
+    # ----- v19.0.0: drag-and-drop + console-error capture -----------------
+
+    def drag_drop(
+        self, source_selector: str, target_selector: str,
+        timeout_ms: int = 10000,
+    ) -> Dict[str, Any]:
+        with self._lock:
+            err = self._ensure_started()
+            if err:
+                return {"error": err}
+            try:
+                return self._call(
+                    self._do_drag_drop,
+                    source_selector, target_selector, timeout_ms,
+                )
+            except Exception as exc:
+                return {
+                    "error": f"drag_drop failed: {exc}",
+                    "sourceSelector": source_selector,
+                    "targetSelector": target_selector,
+                }
+
+    def _do_drag_drop(
+        self, source_selector: str, target_selector: str,
+        timeout_ms: int,
+    ) -> Dict[str, Any]:
+        # Playwright's ``locator.drag_to`` performs a real HTML5
+        # drag-and-drop: mouse-down on the source, mouse-move to the
+        # target, mouse-up.  It dispatches ``dragstart``, ``dragenter``,
+        # ``dragover``, ``drop`` events, so both native DnD and
+        # polyfilled libraries (react-dnd, SortableJS, etc.) work.
+        source = self._page.locator(source_selector).first
+        target = self._page.locator(target_selector).first
+        source.drag_to(target, timeout=timeout_ms, force=True)
+        return {
+            "sourceSelector": source_selector,
+            "targetSelector": target_selector,
+            "status": "dragged",
+        }
+
+    def get_console_errors(self) -> Dict[str, Any]:
+        """v19.0.0: return the captured console messages and page errors.
+
+        Returns the last ``_console_max`` entries of each.  Useful for
+        debugging JavaScript issues on the page without re-taking a
+        full snapshot.
+        """
+        with self._lock:
+            err = self._ensure_started()
+            if err:
+                return {"error": err}
+            return {
+                "console_messages": list(self._console_messages),
+                "page_errors": list(self._page_errors),
+                "count": (
+                    len(self._console_messages) + len(self._page_errors)
+                ),
+            }
+
 
 # ---------------------------------------------------------------------------
 # Process-wide singleton + atexit cleanup
@@ -672,20 +796,35 @@ class BrowserTool(Tool):
                 "type": "string",
                 "description": (
                     "One of: navigate, snapshot, click, type, press, "
-                    "list_selectors, close."
+                    "list_selectors, drag_drop, get_console_errors, close."
                 ),
-                "enum": ["navigate", "snapshot", "click", "type",
-                         "press", "list_selectors", "close"],
+                "enum": ["navigate", "snapshot", "click", "type", "press",
+                         "list_selectors", "drag_drop", "get_console_errors",
+                         "close"],
             },
             "url": {
                 "type": "string",
-                "description": "URL to navigate to (required for action=navigate).",
+                "description": "URL to navigate to (required for action=navigate).  Any valid URL scheme is accepted: http://, https://, file:///, data:, about:blank, blob:.",
             },
             "selector": {
                 "type": "string",
                 "description": (
                     "CSS selector for the target element "
                     "(required for action=click, type, and press)."
+                ),
+            },
+            "sourceSelector": {
+                "type": "string",
+                "description": (
+                    "CSS selector for the drag SOURCE element "
+                    "(required for action=drag_drop)."
+                ),
+            },
+            "targetSelector": {
+                "type": "string",
+                "description": (
+                    "CSS selector for the drag TARGET element "
+                    "(required for action=drag_drop)."
                 ),
             },
             "text": {
@@ -722,8 +861,30 @@ class BrowserTool(Tool):
             url = (args.get("url") or "").strip()
             if not url:
                 return {"error": "url is required for navigate"}
-            if not (url.startswith("http://") or url.startswith("https://")):
-                return {"error": "url must start with http:// or https://"}
+            # v19.0.0: removed the http:// / https:// prefix check.
+            # The original restriction prevented the agent from
+            # opening local HTML files (file:///), data: URLs, or
+            # browser-internal pages (chrome://, about:), which is
+            # useful for inspecting generated pages or debugging
+            # browser state.  Playwright/Chromium handles all standard
+                       # URL schemes safely -- the incognito context already
+            # isolates the session.  We still validate that the URL is
+            # non-empty and looks like a URL (contains "://" or starts
+            # with "about:" / "data:" / "file:").
+            if not (
+                "://" in url
+                or url.startswith("about:")
+                or url.startswith("data:")
+                or url.startswith("file:")
+                or url.startswith("blob:")
+            ):
+                return {
+                    "error": (
+                        "url must be a valid URL (e.g. 'https://...', "
+                        "'file:///...', 'data:text/html,...', or "
+                        "'about:blank')."
+                    )
+                }
             # v10.2.0: default timeout raised from 30s to 60s.
             return ctl.navigate(url, timeout_ms=timeout_ms or 60000)
         if action == "snapshot":
@@ -753,6 +914,28 @@ class BrowserTool(Tool):
             return ctl.press(sel, key, timeout_ms=timeout_ms or 10000)
         if action == "list_selectors":
             return ctl.list_selectors()
+        # v19.0.0: drag-and-drop action.  Uses Playwright's
+        # ``locator.drag_to()`` which performs an HTML5 drag-and-drop
+        # (mouse down on source, move to target, mouse up).  Works for
+        # both native DnD (DataTransfer events) and libraries that
+        # polyfill it (react-dnd, SortableJS, etc.) -- those libraries
+        # listen for the same mouse events.
+        if action == "drag_drop":
+            source_sel = (args.get("sourceSelector") or "").strip()
+            target_sel = (args.get("targetSelector") or "").strip()
+            if not source_sel:
+                return {"error": "sourceSelector is required for drag_drop"}
+            if not target_sel:
+                return {"error": "targetSelector is required for drag_drop"}
+            return ctl.drag_drop(
+                source_sel, target_sel,
+                timeout_ms=timeout_ms or 10000,
+            )
+        # v19.0.0: return the captured console errors / page errors
+        # without taking a snapshot.  Useful when the LLM only wants
+        # to check for JS errors without re-reading the whole page.
+        if action == "get_console_errors":
+            return ctl.get_console_errors()
         return {"error": f"unknown action: {action!r}"}
 
 

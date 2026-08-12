@@ -239,7 +239,106 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self.server_state.cui.runtime.client.interrupt()
             self._send_no_content()
             return
+        # v19.0.0: client-side error capture.  The browser POSTs any
+        # uncaught JS errors / unhandled promise rejections here.  We
+        # log them to stderr so the user can see them in the server
+        # console, and (in --browser mode) they are also surfaced to
+        # the agent via the browser tool's console_errors capture.
+        if path == "/client_error":
+            body = self._read_json_body()
+            if body:
+                import sys as _sys
+                err_type = body.get("type", "unknown")
+                message = body.get("message", "")
+                filename = body.get("filename", "")
+                lineno = body.get("lineno", 0)
+                print(
+                    f"[client-error] {err_type}: {message} "
+                    f"({filename}:{lineno})",
+                    file=_sys.stderr, flush=True,
+                )
+            self._send_no_content()
+            return
+        # v19.0.0: drag-and-drop file upload.  The browser POSTs a
+        # multipart/form-data body with a "file" field.  We save the
+        # file to the workspace and return the path so the agent can
+        # read it.  Files are saved to the workspace root with their
+        # original filename (sanitised).
+        if path == "/upload":
+            self._handle_upload()
+            return
         self.send_error(404, "not found")
+
+    def _handle_upload(self) -> None:
+        """v19.0.0: handle a multipart/form-data file upload from the
+        browser's drag-and-drop handler.
+        """
+        import os
+        import re
+        from pathlib import Path
+        try:
+            ctype = self.headers.get("Content-Type", "")
+            if "multipart/form-data" not in ctype:
+                self._send_json(400, {"error": "expected multipart/form-data"})
+                return
+            # Parse the boundary.
+            m = re.search(r"boundary=(.+)", ctype)
+            if not m:
+                self._send_json(400, {"error": "no boundary in content-type"})
+                return
+            boundary = m.group(1).strip().strip('"').encode()
+            # Read the full body.
+            length = int(self.headers.get("Content-Length", 0))
+            if length <= 0 or length > 50 * 1024 * 1024:  # 50 MB cap
+                self._send_json(400, {"error": "invalid file size"})
+                return
+            body = self.rfile.read(length)
+            # Split on the boundary and find the file part.
+            parts = body.split(b"--" + boundary)
+            file_data = None
+            filename = None
+            for part in parts:
+                if not part or part == b"--" or part == b"--\r\n":
+                    continue
+                # Headers \r\n\r\n body
+                if b"\r\n\r\n" not in part:
+                    continue
+                header_blob, _, file_data = part.partition(b"\r\n\r\n")
+                header_str = header_blob.decode("utf-8", errors="replace")
+                # Extract filename from Content-Disposition.
+                fn_match = re.search(
+                    r'filename="([^"]+)"', header_str,
+                )
+                if fn_match:
+                    filename = fn_match.group(1)
+                    break
+            if file_data is None or not filename:
+                self._send_json(400, {"error": "no file in upload"})
+                return
+            # Strip trailing \r\n that the multipart format adds.
+            if file_data.endswith(b"\r\n"):
+                file_data = file_data[:-2]
+            # Sanitise the filename -- keep only the basename and
+            # replace unsafe characters.
+            safe_name = os.path.basename(filename)
+            safe_name = re.sub(r"[^\w.\-]", "_", safe_name)
+            if not safe_name:
+                safe_name = "upload.bin"
+            # Save to the workspace.
+            workspace = self.server_state.cui.runtime.workspace
+            target = Path(workspace) / safe_name
+            # Avoid overwriting existing files -- append a counter.
+            counter = 1
+            stem = target.stem
+            suffix = target.suffix
+            while target.exists():
+                target = Path(workspace) / f"{stem}_{counter}{suffix}"
+                counter += 1
+            target.write_bytes(file_data)
+            rel_path = target.name
+            self._send_json(200, {"path": rel_path, "size": len(file_data)})
+        except Exception as exc:
+            self._send_json(500, {"error": f"upload failed: {exc}"})
 
     # ----- SSE ----------------------------------------------------------
 

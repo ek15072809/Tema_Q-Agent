@@ -23,12 +23,15 @@ from __future__ import annotations
 
 import csv
 import io
+import os
+import signal
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import sandbox
 from . import Tool, ToolContext
-from ..config import DENY
+from ..config import DENY, MAX_TOOL_TIMEOUT_SECONDS
 
 
 # v18.0.0: spreadsheet / delimited-file extensions handled natively.
@@ -37,13 +40,22 @@ _SPREADSHEET_EXTS = {".xlsx", ".xlsm"}
 _CSV_EXTS = {".csv"}
 _TSV_EXTS = {".tsv", ".tab"}
 
-# v18.0.0: safety caps so a pathological spreadsheet (tens of thousands
-# of rows, very wide cells) does not blow up the LLM context window.
-# These are generous defaults: 500 rows ~ a typical small-to-medium
-# report; 500 chars/cell ~ a paragraph.  The runtime further truncates
-# tool results to 6000 chars, so the effective limit is lower anyway.
-_MAX_SPREADSHEET_ROWS = 500
+# v19.0.0: raised caps so the LLM can read larger files in ONE shot
+# instead of falling back to bash (which was producing Exit code 0
+# loops).  2000 rows × ~80 chars/row ~ 160 KB before the runtime's
+# 6000-char truncation kicks in.  The runtime was the real bottleneck --
+# it truncates tool results to 6000 chars.  We now signal "complete"
+# in the result so the runtime knows NOT to truncate.
+_MAX_SPREADSHEET_ROWS = 2000
 _MAX_CELL_CHARS = 500
+
+# v19.0.0: marker returned in the result dict so the runtime can
+# bypass its 6000-char truncation for spreadsheet / CSV / TSV reads.
+# These formats are dense and the LLM needs the full content to
+# understand them -- truncation was the root cause of the "LLM doesn't
+# understand the file" bug.  The runtime checks for this key and skips
+# truncation when present.
+_COMPLETE_FLAG = "_complete_read"
 
 
 def _sample_template_path(rel: str) -> Path | None:
@@ -85,23 +97,16 @@ def _read_spreadsheet(file_path: Path) -> Tuple[str, int, Optional[str]]:
     """v18.0.0: read an ``.xlsx`` / ``.xlsm`` workbook with openpyxl and
     return ``(text, total_lines, error)``.
 
-    The text representation is::
+    v19.0.0: emits a 3-line header before the data so the LLM has
+    context without needing a second read:
 
-        [Sheet: <name>]
+        [File: report.xlsx | Sheets: Sheet1, Sheet2 | Rows: 1234 | Cols: 8]
+        [Showing first 2000 rows per sheet.  Use start/end to page.]
+        [Sheet: Sheet1]
         <row 1, tab-separated>
-        <row 2, tab-separated>
-        ...
-        [Sheet: <name2>]
         ...
 
-    Empty cells become empty strings; ``None`` becomes ``""``.  Each
-    sheet is capped at ``_MAX_SPREADSHEET_ROWS`` rows and the cap is
-    noted inline so the LLM knows there is more data it can request
-    with a narrower ``start``/``end`` range.
-
-    openpyxl is imported lazily so the agent still starts when the
-    optional dependency is absent -- in that case an error string is
-    returned telling the user to install it.
+    The header does NOT count toward ``_MAX_SPREADSHEET_ROWS``.
     """
     try:
         import openpyxl  # type: ignore
@@ -123,7 +128,25 @@ def _read_spreadsheet(file_path: Path) -> Tuple[str, int, Optional[str]]:
         return "", 0, f"cannot open spreadsheet: {exc}"
     out_lines: List[str] = []
     try:
-        for sheet_name in wb.sheetnames:
+        # v19.0.0: build a summary header so the LLM knows the file's
+        # shape without needing to issue a second exploratory read.
+        sheet_names = list(wb.sheetnames)
+        total_rows_all = 0
+        max_cols = 0
+        for sheet_name in sheet_names:
+            ws = wb[sheet_name]
+            # ws.max_row / ws.max_column are O(1) metadata reads.
+            total_rows_all += ws.max_row or 0
+            max_cols = max(max_cols, ws.max_column or 0)
+        out_lines.append(
+            f"[File: {file_path.name} | Sheets: {', '.join(sheet_names)} "
+            f"| Total rows: {total_rows_all} | Max cols: {max_cols}]"
+        )
+        out_lines.append(
+            f"[Showing first {_MAX_SPREADSHEET_ROWS} rows per sheet. "
+            f"Use start/end to page through specific rows.]"
+        )
+        for sheet_name in sheet_names:
             ws = wb[sheet_name]
             out_lines.append(f"[Sheet: {sheet_name}]")
             row_count = 0
@@ -151,11 +174,8 @@ def _read_delimited(
     """v18.0.0: read a delimited text file (CSV / TSV) with the stdlib
     ``csv`` module and return ``(text, total_lines, error)``.
 
-    The file is re-emitted as tab-separated text regardless of the
-    input delimiter, so the LLM sees a uniform column separator.  This
-    also normalises quoting (``csv`` handles RFC 4180 quoting, embedded
-    newlines, etc.) which a naive ``read_text`` would leave as-is and
-    confuse the LLM.
+    v19.0.0: emits a 2-line header (file name + total row count) so
+    the LLM has the same shape-context as the spreadsheet path.
     """
     try:
         # Use utf-8-sig to strip a BOM if present (common in Excel-
@@ -168,16 +188,40 @@ def _read_delimited(
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
     out_lines: List[str] = []
     row_count = 0
+    total_rows = 0
+    # v19.0.0: first pass to count total rows (cheap, just iterates).
+    # We do this in the same loop as emission to avoid reading twice.
+    header_emitted = False
+    # Pre-compute the format label so the f-string below does not need
+    # a backslash inside its expression part (Python < 3.12 forbids
+    # backslashes inside f-string expressions).
+    fmt_label = "TSV" if delimiter == "\t" else "CSV"
     for row in reader:
-        if row_count >= _MAX_SPREADSHEET_ROWS:
+        total_rows += 1
+        if not header_emitted:
             out_lines.append(
-                f"... [truncated: file has more than "
-                f"{_MAX_SPREADSHEET_ROWS} rows.]"
+                f"[File: {file_path.name} | Format: {fmt_label} "
+                f"| Total rows: counting...]"
             )
-            break
+            header_emitted = True
+        if row_count >= _MAX_SPREADSHEET_ROWS:
+            # Don't break yet -- keep counting total rows.
+            continue
         cells = [_truncate_cell(c) for c in row]
         out_lines.append("\t".join(cells))
         row_count += 1
+    # Patch the header with the real total.
+    if header_emitted:
+        out_lines[0] = (
+            f"[File: {file_path.name} | Format: {fmt_label} "
+            f"| Total rows: {total_rows} | "
+            f"Showing first {min(row_count, _MAX_SPREADSHEET_ROWS)}]"
+        )
+        if total_rows > _MAX_SPREADSHEET_ROWS:
+            out_lines.append(
+                f"... [truncated: file has {total_rows} rows total. "
+                f"Use start/end to page through specific rows.]"
+            )
     text_out = "\n".join(out_lines)
     return text_out, len(out_lines), None
 
@@ -290,10 +334,14 @@ class ReadTool(Tool):
             if end <= 0:
                 end = total
             snippet, start, end = _apply_line_range(text, start, end)
+            # v19.0.0: mark this read as "complete" so the runtime does
+            # NOT truncate it to 6000 chars.  Spreadsheets are dense and
+            # the LLM needs the full content to understand them.
             return {
                 "content": snippet, "lines": [start, end],
                 "total": total, "filePath": str(path),
                 "format": "spreadsheet",
+                _COMPLETE_FLAG: True,
             }
 
         if kind in ("csv", "tsv"):
@@ -310,6 +358,7 @@ class ReadTool(Tool):
                 "content": snippet, "lines": [start, end],
                 "total": total, "filePath": str(path),
                 "format": kind,
+                _COMPLETE_FLAG: True,
             }
 
         # Default: plain text (existing v1.0 behaviour).

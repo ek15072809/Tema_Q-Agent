@@ -343,6 +343,31 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
         # the existing ``/v1/chat/completions`` path.
         backend=(cfg.llm.backend if cfg else "llama_cpp"),
     )
+    # v19.0.0: wrap with LLMClientWithFallback when the config declares
+    # one or more fallback endpoints.  The wrapper is a drop-in
+    # replacement -- it exposes the same ``chat``/``chat_stream``/
+    # ``ping``/``interrupt``/``base_url``/``model`` surface as
+    # LlamaCppClient, so the runtime does not need to know whether a
+    # fallback chain is configured.  When ``cfg.llm_fallbacks`` is
+    # empty (the default), the wrapper is skipped entirely and the
+    # plain LlamaCppClient is used -- preserving v18 behaviour exactly.
+    if cfg is not None and not v9_compat and getattr(cfg, "llm_fallbacks", None):
+        from .llm import LLMClientWithFallback
+        fallback_clients = [
+            LlamaCppClient(
+                fb.url, fb.model, timeout=fb.timeout,
+                api_key=fb.api_key,
+                rate_limit_per_minute=fb.rate_limit_per_minute,
+                backend=fb.backend,
+            )
+            for fb in cfg.llm_fallbacks
+        ]
+        client = LLMClientWithFallback(client, fallback_clients)
+        console.print(
+            f"[cyan]--llm fallback:[/] {len(fallback_clients)} backup "
+            f"endpoint(s) configured.  Primary: "
+            f"[bold]{client.base_url}[/]"
+        )
     workspace = resolve_workspace(args)
     rules = load_rules(workspace)
     if args.session:

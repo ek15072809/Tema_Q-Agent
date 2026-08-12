@@ -99,7 +99,24 @@ TOOL_CALL_BUDGETS = {
     "websearch": int(os.environ.get("TEMAQ_MAX_WEBSEARCH_PER_TURN", "6")),
     "webgrep":   int(os.environ.get("TEMAQ_MAX_WEBGREP_PER_TURN",   "6")),
     "read":      int(os.environ.get("TEMAQ_MAX_READ_PER_TURN",      "8")),
+    # v19.0.0: bash budget -- max 8 bash calls per user turn.  Combined
+    # with MAX_CONSECUTIVE_BASH (3) this stops the LLM from running
+    # shell commands back-to-back when it should be reading files or
+    # editing them with the dedicated tools.
+    "bash":      int(os.environ.get("TEMAQ_MAX_BASH_PER_TURN",      "8")),
 }
+
+# v19.0.0: maximum number of CONSECUTIVE bash calls (no other tool in
+# between) before the runtime blocks the next one.  Stops the LLM from
+# chaining shell commands indefinitely (e.g. ``node script.js`` that
+# never terminates, then ``ps``, then ``kill``, then ``node ...``).
+MAX_CONSECUTIVE_BASH = int(os.environ.get("TEMAQ_MAX_CONSECUTIVE_BASH", "3"))
+
+# v19.0.0: hard wall-clock cap (seconds) for a single bash command or
+# read operation.  Even if the LLM passes ``timeout=600`` to bash, the
+# tool clamps it to this value.  This prevents runaway processes
+# (e.g. ``node server.js``) from blocking the agent forever.
+MAX_TOOL_TIMEOUT_SECONDS = int(os.environ.get("TEMAQ_MAX_TOOL_TIMEOUT", "120"))
 
 ALLOW = "allow"
 ASK   = "ask"

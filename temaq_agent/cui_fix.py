@@ -1144,7 +1144,19 @@ class FixCUI:
 
     def _handle_user_input(self, text: str) -> None:
         import traceback
+        import sys as _sys
         from .runtime import PermissionRedirect
+        # v19.0.0: while the runtime is executing (LLM call + tool
+        # dispatch), any input the user types is NOT a new prompt --
+        # it's either an accident (typed into the wrong window) or
+        # an attempt to interrupt.  We drain and discard any pending
+        # stdin input AFTER the runtime returns so it doesn't leak
+        # into the next prompt() call and get treated as a new
+        # user message.  Permission prompts and the ``question`` tool
+        # use a DIFFERENT path (``_prompt_raw`` / the question tool's
+        # own ``input()``), so they are NOT affected by this drain.
+        # KeyboardInterrupt (Ctrl+C) is still raised normally and
+        # caught by the ``except KeyboardInterrupt`` below.
         try:
             self.runtime.step(text, self.console)
         except PermissionRedirect as e:
@@ -1180,6 +1192,35 @@ class FixCUI:
         except Exception as exc:
             self.console.print(f"[bold red]Runtime error:[/] [red]{exc}[/]")
             self.console.print(traceback.format_exc())
+        finally:
+            # v19.0.0: drain and discard any stdin input that arrived
+            # during the runtime step.  This prevents typed-but-
+            # unprocessed input from leaking into the next prompt()
+            # call.  We use a non-blocking read on the stdin file
+            # descriptor (Unix only; on Windows we skip this because
+            # the terminal driver already buffers and prompt_toolkit
+            # handles its own input).  The drain is best-effort -- if
+            # it fails (e.g. stdin is not a tty), we silently move on.
+            try:
+                import select as _select
+                fd = _sys.stdin.fileno()
+                # Drain for up to 50ms (non-blocking-ish).  We loop
+                # because there may be multiple bytes buffered.
+                deadline = 0.05
+                import time as _t
+                start = _t.monotonic()
+                while _t.monotonic() - start < deadline:
+                    r, _, _ = _select.select([fd], [], [], 0.0)
+                    if not r:
+                        break
+                    try:
+                        _os_read = _sys.stdin.buffer.read(4096)
+                    except Exception:
+                        break
+                    if not _os_read:
+                        break
+            except Exception:
+                pass
 
     # ----- slash command dispatch ----------------------------------------
 

@@ -37,12 +37,24 @@ BROWSER MODE is ON.  You have a `browser` tool that drives a private
 are shared with the user's main browser profile.
 
 ACTIONS (via `browser` tool with action=<...>):
-  navigate(url)          -- open a URL (http/https).  Returns {url, title, status}.
-  snapshot()             -- return visible page text (NOT a screenshot).  Returns {url, title, text, truncated, chars}.
+  navigate(url)          -- open a URL.  Accepts http://, https://, file:///,
+                            data:, about:blank, blob: schemes.  Returns {url, title, status}.
+  snapshot()             -- return visible page text (NOT a screenshot).  Also
+                            appends the last 10 console.error/warning messages
+                            and the last 5 pageerror (uncaught JS exception)
+                            entries so you can see JavaScript failures without
+                            a separate call.  Returns {url, title, text, truncated, chars, console_errors}.
   click(selector)        -- click an element by CSS selector.
   type(selector, text)   -- type text into an input (uses fill(), works with React/Vue).
   press(selector, key)   -- press a keyboard key ('Enter', 'Tab', 'Escape', 'ArrowDown', etc.).
   list_selectors()       -- list interactive elements with recommended CSS selectors.
+  drag_drop(sourceSelector, targetSelector)
+                         -- HTML5 drag-and-drop from source to target.  Dispatches
+                            dragstart/dragenter/dragover/drop events so both native
+                            DnD and libraries (react-dnd, SortableJS) work.
+  get_console_errors()   -- return the captured console messages and page errors
+                            (last 50 each) without taking a snapshot.  Use this
+                            when you only need to check for JS errors.
   close()                -- close the browser and release resources.
 
 KEY PATTERNS:
@@ -52,6 +64,10 @@ KEY PATTERNS:
   3. Search Google:  navigate("https://www.google.com")
      -> type("textarea[name=q]", query) -> press("textarea[name=q]", "Enter")
      -> snapshot().
+  4. Debug a JS error:  navigate(url) -> snapshot() (console errors appended) OR
+     navigate(url) -> get_console_errors().
+  5. Inspect a local HTML file:  navigate("file:///abs/path/to/file.html") -> snapshot().
+  6. Drag-and-drop:  list_selectors() to find source+target -> drag_drop(src, tgt).
 
 CSS SELECTORS:
   Standard CSS: "a", "button.submit", "#id input", "input[name=password]",
@@ -72,6 +88,8 @@ BEST PRACTICES:
   * Call close when done to free resources (auto-closed on exit).
   * After a navigate error, the browser is still usable -- call snapshot
     or list_selectors to see the current state, or navigate to a new URL.
+  * When debugging a generated web page, prefer file:// navigation over
+    starting a local server -- it is faster and avoids port conflicts.
 
 """
 

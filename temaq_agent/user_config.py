@@ -176,6 +176,12 @@ class TemaQConfig:
     enable_checkpoints: bool = True
     # Maximum checkpoints to keep per session (FIFO eviction).
     max_checkpoints: int = 20
+    # v19.0.0: fallback chain of LLM configs.  When the primary ``llm``
+    # endpoint returns an error (EXCLUDING rate-limit waits, which are
+    # handled by the client's RateLimiter), the runtime tries each
+    # entry in ``llm_fallbacks`` in order until one succeeds.  Empty
+    # by default -- single-endpoint operation is unchanged.
+    llm_fallbacks: List[LLMConfig] = field(default_factory=list)
 
 
 # --- Loader ------------------------------------------------------------------
@@ -195,6 +201,54 @@ def _coerce_llm(d: Dict[str, Any]) -> LLMConfig:
             else None
         ),
     )
+
+
+# v19.0.0: extract a list of LLM configs from the raw YAML ``llm`` field.
+# Supports THREE forms (in priority order):
+#
+#   1. List of dicts (NEW v19):
+#        llm:
+#          - url: http://primary:8080
+#            model: gpt-4
+#          - url: http://secondary:8080
+#            model: gpt-3.5
+#   2. Dict with ``endpoints`` list (NEW v19, alternative form):
+#        llm:
+#          url: http://primary:8080
+#          endpoints:
+#            - url: http://secondary:8080
+#              model: gpt-3.5
+#   3. Plain dict (LEGACY v10-v18, still supported):
+#        llm:
+#          url: http://only:8080
+#          model: gpt-4
+#
+# Returns ``(primary, fallbacks)`` where ``primary`` is the first
+# config and ``fallbacks`` is the rest (possibly empty).
+def _coerce_llm_chain(
+    raw_llm: Any,
+) -> tuple:
+    """Normalise the ``llm:`` config field into (primary, fallbacks)."""
+    if isinstance(raw_llm, list):
+        # Form 1: list of dicts.  First entry is primary; rest are fallbacks.
+        if not raw_llm:
+            return LLMConfig(), []
+        cfgs = [_coerce_llm(d) for d in raw_llm if isinstance(d, dict)]
+        if not cfgs:
+            return LLMConfig(), []
+        return cfgs[0], cfgs[1:]
+    if isinstance(raw_llm, dict):
+        primary = _coerce_llm(raw_llm)
+        fallbacks_raw = raw_llm.get("endpoints") or []
+        if isinstance(fallbacks_raw, list):
+            fallbacks = [
+                _coerce_llm(d) for d in fallbacks_raw if isinstance(d, dict)
+            ]
+        else:
+            fallbacks = []
+        return primary, fallbacks
+    # Unknown shape -- default.
+    return LLMConfig(), []
 
 
 def _coerce_mcp(d: Dict[str, Any]) -> MCPEntry:
@@ -225,23 +279,41 @@ def load_config(explicit_path: Optional[Path] = None) -> TemaQConfig:
         raw = _load_yaml_or_json(path)
 
     llm_d = raw.get("llm", {}) or {}
+    # v19.0.0: support multiple llm: entries (list form) or an
+    # ``endpoints:`` sub-list for fallback.  ``llm_d`` may now be a list.
+    primary_llm_d: Dict[str, Any] = {}
+    fallback_llm_ds: List[Dict[str, Any]] = []
+    if isinstance(llm_d, list):
+        # Form 1: list of dicts.
+        if llm_d and isinstance(llm_d[0], dict):
+            primary_llm_d = llm_d[0]
+            fallback_llm_ds = [d for d in llm_d[1:] if isinstance(d, dict)]
+    elif isinstance(llm_d, dict):
+        primary_llm_d = dict(llm_d)
+        eps = llm_d.get("endpoints") or []
+        if isinstance(eps, list):
+            fallback_llm_ds = [d for d in eps if isinstance(d, dict)]
     # Env vars override the file (CLI flags will override env).
     if os.environ.get("LLAMA_CPP_URL"):
-        llm_d["url"] = os.environ["LLAMA_CPP_URL"]
+        primary_llm_d["url"] = os.environ["LLAMA_CPP_URL"]
     if os.environ.get("TEMAQ_MODEL"):
-        llm_d["model"] = os.environ["TEMAQ_MODEL"]
+        primary_llm_d["model"] = os.environ["TEMAQ_MODEL"]
     if os.environ.get("TEMAQ_LLM_TIMEOUT"):
         try:
-            llm_d["timeout"] = int(os.environ["TEMAQ_LLM_TIMEOUT"])
+            primary_llm_d["timeout"] = int(os.environ["TEMAQ_LLM_TIMEOUT"])
         except ValueError:
             pass
+
+    llm_primary = _coerce_llm(primary_llm_d)
+    llm_fallbacks = [_coerce_llm(d) for d in fallback_llm_ds]
 
     ws_d = raw.get("web_search", {}) or {}
     mcp_list = [_coerce_mcp(m) for m in (raw.get("mcp_servers") or [])]
     hooks_d = raw.get("hooks", {}) or {}
 
     cfg = TemaQConfig(
-        llm=_coerce_llm(llm_d),
+        llm=llm_primary,
+        llm_fallbacks=llm_fallbacks,
         agent=str(raw.get("agent", "build")),
         workspace=raw.get("workspace") or os.environ.get("TEMAQ_WORKSPACE"),
         max_steps=int(raw.get("max_steps", DEFAULT_MAX_STEPS)),
@@ -312,6 +384,35 @@ llm:
   # rate_limit_per_minute: 6   # e.g. Google AI Studio free tier: 6 req/min.
   #   When set, the agent waits before a request that would exceed this
   #   cap instead of letting the server reject it with HTTP 429.
+
+# ---- v19.0.0: LLM fallback chain (OPTIONAL) ---------------------------------
+# If your ``llm:`` entry is unavailable or returns an error (EXCLUDING
+# rate-limit waits, which are handled automatically), the agent tries
+# each fallback endpoint in order.  Two equivalent ways to declare it:
+#
+# Form A -- list of llm entries (first is primary, rest are fallbacks):
+#
+#   llm:
+#     - url: https://primary.example.com/v1
+#       model: gpt-4o
+#       api_key: sk-primary
+#     - url: https://fallback.example.com/v1
+#       model: gpt-3.5-turbo
+#       api_key: sk-fallback
+#
+# Form B -- single primary with an ``endpoints:`` sub-list:
+#
+#   llm:
+#     url: https://primary.example.com/v1
+#     model: gpt-4o
+#     api_key: sk-primary
+#     endpoints:
+#       - url: https://fallback.example.com/v1
+#         model: gpt-3.5-turbo
+#         api_key: sk-fallback
+#
+# Priority is top-to-bottom.  When the primary returns an error, the
+# next endpoint is tried.  Rate-limit waits are NOT considered errors.
 
 # ---- Agent & workspace ------------------------------------------------------
 # agent: build        # "build" (writes files) or "plan" (read-only).

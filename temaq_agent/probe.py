@@ -296,6 +296,17 @@ def _format_message(
 
     if role == "assistant":
         tool_calls = msg.get("tool_calls")
+        # v19.0.0: extract the chain-of-thought (thinking) field if
+        # present.  The runtime stores the raw thinking text (before
+        # strip_thinking) on the assistant message so the distillation
+        # dataset can include it.  We emit it as a sibling ``thinking``
+        # field on the assistant message in the JSONL record.  This
+        # preserves the existing schema (``role``, ``content``,
+        # ``tool_calls``) while adding the CoT for distillation.
+        thinking = msg.get("thinking")
+        thinking_out: Optional[str] = None
+        if thinking and isinstance(thinking, str) and thinking.strip():
+            thinking_out = _truncate(_sanitise_str(thinking, sanitisers))
         if tool_calls:
             # Normalise each tool_call to the canonical OpenAI shape:
             #   {"id": ..., "type": "function",
@@ -327,12 +338,18 @@ def _format_message(
                         ),
                     },
                 })
-            return {
+            out_msg: Dict[str, Any] = {
                 "role": "assistant",
                 "content": content,
                 "tool_calls": out_calls,
             }
-        return {"role": "assistant", "content": content}
+            if thinking_out:
+                out_msg["thinking"] = thinking_out
+            return out_msg
+        out_msg = {"role": "assistant", "content": content}
+        if thinking_out:
+            out_msg["thinking"] = thinking_out
+        return out_msg
 
     if role == "tool":
         tool_call_id = msg.get("tool_call_id") or ""
