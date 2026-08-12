@@ -27,7 +27,7 @@ Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-co
 ---
 
 <div align="center">
-  <img src="docs/screenshot.gif" alt="Tema_Q-Agent running in the terminal" >
+  <img src="https://raw.githubusercontent.com/ek15072809/Tema_Q-Agent/main/docs/screenshot.gif" alt="Tema_Q-Agent running in the terminal" >
 </div>
 
 ## Overview
