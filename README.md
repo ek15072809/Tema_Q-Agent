@@ -37,6 +37,9 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 ## Features
 
 - **Local-first** — talks to any `llama.cpp` server (or compatible endpoint) over a minimal OpenAI-style client; no external API keys required. The client backend (`llama_cpp`, `ollama`, `openai_compat`, `vllm`, `google_ai`) is configurable.
+- **LLM fallback chain** — `llm:` in `config.yaml` accepts either a single endpoint or a list of endpoints (or a primary plus an `endpoints:` sub-list); if the active endpoint errors, the runtime automatically switches to the next one in order (a console notice is printed). Rate-limit waits are handled by the client's own limiter and never trigger a fallback. Each endpoint can set its own `api_key` (for `openai_compat` / `google_ai`) and `rate_limit_per_minute` (client-side throttling, e.g. for Google AI Studio's free tier).
+- **Automatic response-language matching** — the dominant script (Japanese / Korean / Chinese / English) of each user message is detected, and the model is instructed to answer in that language (code, file paths, and command names stay in English) without any configuration.
+- **Malformed tool-call recovery** — if the model returns empty output or only malformed/unparseable tool calls (e.g. leaked function-call syntax from another framework), the runtime injects a correction message and retries automatically instead of failing the turn.
 - **Two primary agents** — `build` (default, makes changes) and `plan` (read-only planning/analysis).
 - **Rich tool set** — `read`, `write`, `edit`, `multiedit`, `patch`, `bash`, `glob`, `grep`, `symbol`, `list`, `todo`, `question`, `webfetch`, `webgrep`, `websearch`, `git`, `memory`, `snippet`, and `task` (sub-agent dispatch), plus any tools exposed by connected MCP servers.
   - `read` natively parses `.xlsx` / `.xlsm` (via `openpyxl`), `.csv`, and `.tsv` files into a plain-text/tab-separated representation (sheet names, rows capped at 500 by default) instead of relying on shell one-liners; requires the `excel` extra.
@@ -52,7 +55,7 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 - **Repo map** — a compact, on-demand file + top-level-symbol tree of the workspace that the agent can consult to navigate a codebase without grepping everything first.
 - **`temaq init`** — writes a fully commented starter `~/.temaq/config.yaml`, so configuration doesn't require hand-editing YAML from scratch.
 - **Permission engine** — every tool call is checked against a three-state (`allow`/`ask`/`deny`) policy with glob-pattern support, so destructive actions require explicit approval.
-- **Sandboxed shell** — the `bash` tool is filtered against a deny-list of destructive patterns (`rm -rf /`, fork bombs, `curl | sh`, disk-device writes, firewall flushes, etc.) before execution.
+- **Sandboxed shell** — the `bash` tool is filtered against a deny-list of destructive patterns (`rm -rf /`, fork bombs, `curl | sh`, disk-device writes, firewall flushes, etc.) before execution. It's also capped at 8 calls per turn, at most 3 of them consecutive (no other tool call in between) before the next one is blocked, and any single `bash` or `read` call is hard-clamped to a 120-second wall-clock timeout even if the model requests a longer one — all three limits are configurable via environment variables (see [Usage](#usage)).
 - **Session persistence** — conversations are saved under `~/.temaq/sessions` and can be resumed with `--session`.
 - **Minimalist or classic TUI** — a compact default terminal UI, or `--classic` for the original `rich` + `prompt_toolkit` interface.
 - **Optional `--security` mode** — registers a `security_search` tool backed by a user-editable, Markdown-based RAG knowledge base (`security.md`) that the agent consults before generating or reviewing code, so it can recognize and refuse malware-like or phishing-like patterns.
@@ -115,7 +118,7 @@ Tema_Q-Agent/
 ### Prerequisites
 
 - Python 3.9+
-- A running [`llama.cpp`](https://github.com/ggerganov/llama.cpp) server exposing an OpenAI-compatible endpoint (default: `http://127.0.0.1:8080`)
+- A running [`llama.cpp`](https://github.com/ggerganov/llama.cpp) server exposing an OpenAI-compatible endpoint (default: `http://127.0.0.1:8080`) — or, alternatively, a cloud API endpoint (e.g. OpenRouter, Google AI Studio) configured via `backend: openai_compat` / `backend: google_ai` and an `api_key` in `config.yaml` (see [Configuration](#configuration))
 
 ### Install with pip (recommended)
 
@@ -193,6 +196,31 @@ pip install -e ".[all]"
 
 `temaq` and `temaq-agent` are interchangeable and accept the same flags (see [Usage](#usage) below). If you installed from source without `pip install`, replace `temaq` with `python agent.py` in the commands above.
 
+### Using a cloud API instead of a local server
+
+After `temaq init`, edit the generated `~/.temaq/config.yaml` and set `llm:` to a cloud endpoint, e.g.:
+
+```yaml
+llm:
+  - url: https://openrouter.ai/api
+    model: nvidia/nemotron-3-ultra-550b-a55b:free
+    api_key: sk-...
+    timeout: 900
+    temperature: 0.4
+    max_tokens: 20480
+
+  - url: https://generativelanguage.googleapis.com/v1beta/openai
+    model: gemini-3.5-flash-lite
+    backend: google_ai
+    api_key: AQ...
+    timeout: 900
+    temperature: 0.4
+    max_tokens: 20480
+    rate_limit_per_minute: 15
+```
+
+With multiple entries, the first is primary and the rest are a fallback chain: if the primary errors out or exhausts its credits, the agent automatically moves to the next entry. `rate_limit_per_minute` is recommended for providers with a per-minute call cap (e.g. Google AI Studio's free tier).
+
 ## Usage
 
 ```
@@ -233,13 +261,14 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--version` | Print the version and exit |
 | `init` | Write a starter `config.yaml` to `~/.temaq/` and exit (`--force` to overwrite) |
 
-Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, `TEMAQ_MAX_STEPS`, `TEMAQ_AUTOMODE`, and per-tool per-turn call budgets (`TEMAQ_MAX_WEBFETCH_PER_TURN`, `TEMAQ_MAX_WEBSEARCH_PER_TURN`, `TEMAQ_MAX_WEBGREP_PER_TURN`, `TEMAQ_MAX_READ_PER_TURN`).
+Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, `TEMAQ_MAX_STEPS`, `TEMAQ_AUTOMODE`, per-tool per-turn call budgets (`TEMAQ_MAX_WEBFETCH_PER_TURN`, `TEMAQ_MAX_WEBSEARCH_PER_TURN`, `TEMAQ_MAX_WEBGREP_PER_TURN`, `TEMAQ_MAX_READ_PER_TURN`, `TEMAQ_MAX_BASH_PER_TURN`), `TEMAQ_MAX_CONSECUTIVE_BASH` (max consecutive `bash` calls before the next one is blocked), `TEMAQ_MAX_TOOL_TIMEOUT` (hard per-call wall-clock cap in seconds for `bash`/`read`), `TEMAQ_SECURITY_MD` (override path to the `--security` knowledge-base file), and `TEMAQ_BROWSER_HEADLESS` (set to `0` to show the `--browser` Chromium window instead of running headless).
 
 ## Configuration
 
 Running `temaq init` writes a commented starter file to `~/.temaq/config.yaml` (or pass `--config PATH` to use a different location). Priority order, later wins: built-in defaults → config file → environment variables → CLI flags. The config file can set, among other things:
 
-- `llm:` — server URL, model name, timeout, temperature, max tokens, and backend type (`llama_cpp`, `ollama`, `openai_compat`, `vllm`, `google_ai`)
+- `llm:` — server URL, model name, timeout, temperature, max tokens, backend type (`llama_cpp`, `ollama`, `openai_compat`, `vllm`, `google_ai`), an `api_key` (for `openai_compat` / `google_ai`), and an optional `rate_limit_per_minute` (client-side request throttling, e.g. for a free-tier cloud API)
+  - `llm:` can also be a **list** of endpoints (or a single endpoint plus an `endpoints:` sub-list) to declare a fallback chain: entries are tried top-to-bottom, and the runtime automatically switches to the next endpoint if the active one errors (rate-limit waits don't count as errors and never trigger a fallback)
 - `agent`, `workspace`, `max_steps`, `auto`, `security`, `browser`, `server`, `host`, `port`
 - `web_search:` — provider (`duckduckgo` by default, or `brave`/`tavily`/`serper` with an API key) and result count
 - `mcp_servers:` — a list of MCP server entries (`name`, `transport`, `command`/`args`/`env` for stdio, or `url` for sse/http)
@@ -253,6 +282,8 @@ Unknown keys are kept but ignored, so the schema is forward-compatible.
 
 | Command | Description |
 |---|---|
+| `/help` | Show all available slash commands |
+| `/exit`, `/quit`, `/q` | Quit the agent |
 | `/new`, `/clear` | Clear the conversation and start a new session |
 | `/sessions` | List saved sessions |
 | `/resume` | Resume a session by id |
