@@ -191,6 +191,134 @@ class LlamaCppClient:
             return {"Authorization": f"Bearer {self.api_key}"}
         return {}
 
+    @staticmethod
+    def _normalize_messages_for_template(
+        messages: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """v19.1.0: normalise the ``messages`` list so the SAME payload
+        is accepted by *every* llama.cpp Jinja chat template, regardless
+        of the model family loaded on the server.
+
+        Background -- the problem this fixes
+        -------------------------------------
+        When ``llama-server`` is started with ``--jinja`` (the default
+        for any modern GGUF that ships a ``tokenizer.chat_template``
+        metadata field), the server does NOT just relay the OpenAI-style
+        ``messages`` array to the model verbatim.  Instead it runs the
+        model's own Jinja chat template over the array to produce the
+        single text prompt that gets fed to the sampler.  Different
+        model families ship templates with *very* different rules for
+        the ``system`` role:
+
+        * **Qwen 3.5 / 3.6 / 3.8** (the most common offender) ship a
+          template whose main loop literally does
+          ``{{ raise_exception('System message must be at the beginning.') }}``
+          the moment it encounters a ``system`` message that is not
+          ``loop.first``.  This is the exact HTTP 400 reported by
+          users running a Qwen-3.5-family GGUF with Tema_Q-Agent::
+
+              HTTP 400 ... Unable to generate parser for this template.
+              Automatic parser generation failed:
+              While executing CallExpression at line 85, column 32 ...
+              {{- raise_exception('System message must be at the beginning.') }}
+
+        * **Mistral Nemo / Mistral Small 3.x** raise
+          ``"Only user and assistant roles are supported, with the
+          exception of an initial optional system message!"`` for the
+          same situation.
+
+        * **Gemma 3** enforces strict user/assistant alternation and
+          folds a single ``system`` at index 0 into the first user
+          turn; a mid-conversation ``system`` breaks alternation.
+
+        * **Llama 3.x, Qwen 2.5 / Qwen 3, Phi-3, DeepSeek V3.x, Yi**
+          tolerate ``system`` anywhere (some even merge multiple
+          system messages), so the strict form below is a no-op for
+          them.
+
+        * **Gemma 2** is a special case that forbids ``system`` at any
+          position.  It produces a *different* error (``"System role
+          not supported"``) and is NOT addressed here -- Tema_Q-Agent
+          has never been validated against Gemma 2.
+
+        The pre-v19.0.0 runtime already followed the safe pattern
+        (exactly one ``system`` at index 0, then user/assistant/tool
+        turns).  The v19.0.0 release introduced two mid-conversation
+        ``system`` injections: a per-iteration ``RESPOND_IN_LANGUAGE``
+        reminder appended at the END of the messages list, and an
+        ``[invalid-response-retry]`` correction added to the session
+        after a malformed LLM response.  Both broke Qwen 3.5 / Mistral
+        Nemo / Gemma 3 templates.
+
+        The fix -- normalise at the wire boundary
+        ------------------------------------------
+        This static method is called by ``chat`` / ``chat_stream``
+        immediately before the HTTP request is built, so the rest of
+        the runtime can keep its higher-level "system reminder"
+        abstraction without having to know which template the loaded
+        model uses.  The transformation is:
+
+        1. The FIRST ``system`` message in the list is preserved
+           verbatim at index 0 (it is the legitimate system prompt).
+        2. Any SUBSEQUENT ``system`` message is re-typed to
+           ``user`` with a ``"[system-instruction] "`` prefix so the
+           LLM still treats it as a high-priority instruction (not a
+           question), and so its intent survives across every template
+           that ships in ``llama.cpp``'s ``models/templates/`` tree.
+
+        Idempotence: applying this method a second time to an
+        already-normalised list is a no-op, which matters because
+        ``chat_stream`` re-normalises on its 429-retry path.
+
+        Notes
+        -----
+        * ``tool`` / ``function`` / ``assistant`` / ``user`` roles are
+          passed through unchanged.
+        * The output is a NEW list; the caller's ``messages`` list is
+          not mutated.
+        * Multimodal OpenAI ``content`` (list of ``{type, text}``
+          parts) on a ``system`` message is collapsed to plain text
+          -- user messages with multimodal content are passed through
+          untouched, since only ``system`` is re-typed.
+        """
+        SYSTEM_PREFIX = "[system-instruction] "
+        out: List[Dict[str, Any]] = []
+        for msg in messages:
+            if msg.get("role") == "system":
+                if not out:
+                    # First message overall -- this is the legitimate
+                    # system prompt; keep it as-is at index 0.
+                    out.append(msg)
+                    continue
+                # Mid-conversation system message -- retype to ``user``
+                # with a clear prefix so its intent as an instruction
+                # survives, and so every shipped Jinja template accepts
+                # it.  Other role-specific fields (``tool_calls``) are
+                # dropped because they are not valid on a user message.
+                content = msg.get("content", "")
+                if isinstance(content, list):
+                    # OpenAI multimodal content on a system message --
+                    # collapse text parts to a plain string (rare path,
+                    # but be defensive).
+                    parts = []
+                    for p in content:
+                        if isinstance(p, dict) and "text" in p:
+                            parts.append(p["text"])
+                    content = "\n".join(parts)
+                new_msg: Dict[str, Any] = {
+                    "role": "user",
+                    "content": SYSTEM_PREFIX + (content or ""),
+                }
+                # Preserve the optional ``name`` field if present, since
+                # some chat templates render it; ``tool_calls`` are
+                # intentionally dropped (not valid on a user message).
+                if msg.get("name"):
+                    new_msg["name"] = msg["name"]
+                out.append(new_msg)
+            else:
+                out.append(msg)
+        return out
+
     def interrupt(self) -> None:
         """v7.0.0: request that any in-flight ``chat_stream`` abort.
 
@@ -264,6 +392,12 @@ class LlamaCppClient:
         temperature: float = 0.4,
         max_tokens: int = 1024,
     ) -> Dict[str, Any]:
+        # v19.1.0: normalise mid-conversation ``system`` messages to
+        # ``user`` role so the payload is accepted by every llama.cpp
+        # Jinja chat template (Qwen 3.5/3.6/3.8, Mistral Nemo, Gemma 3,
+        # ...).  See ``_normalize_messages_for_template`` for the
+        # background and the per-template analysis.
+        messages = self._normalize_messages_for_template(messages)
         payload: Dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -308,6 +442,13 @@ class LlamaCppClient:
         # we never fire the (N+1)th request within the configured
         # rate-limit window -- see RateLimiter above.
         self._throttle()
+
+        # v19.1.0: normalise mid-conversation ``system`` messages to
+        # ``user`` role so the streaming payload is accepted by every
+        # llama.cpp Jinja chat template.  This is idempotent, so the
+        # 429-retry recursion below can safely re-enter with the same
+        # already-normalised list.
+        messages = self._normalize_messages_for_template(messages)
 
         payload: Dict[str, Any] = {
             "model": self.model,
