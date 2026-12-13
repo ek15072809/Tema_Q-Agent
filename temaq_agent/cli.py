@@ -165,6 +165,32 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
             "(pip) or <repo>/probe.jsonl (cloned)."
         ),
     )
+    # --- v19.2.0: language / attachments / sensitive workspace ----------
+    p.add_argument("--language", default=None, choices=["auto", "ja", "en"],
+                   help="preferred response language: auto (no preference), "
+                        "ja (Japanese) or en (English). The model makes "
+                        "the final decision; an explicit request in the "
+                        "message wins. Overrides the config file.")
+    p.add_argument("--enable-images", dest="enable_image_input",
+                   action="store_true", default=None,
+                   help="enable image input for the read tool (vision "
+                        "models only; default from config, initially off).")
+    p.add_argument("--disable-images", dest="enable_image_input",
+                   action="store_false", default=None,
+                   help="disable image input for this launch.")
+    p.add_argument("--enable-pdf", dest="enable_pdf_input",
+                   action="store_true", default=None,
+                   help="enable PDF text extraction in the read tool "
+                        "(default from config, initially on).")
+    p.add_argument("--disable-pdf", dest="enable_pdf_input",
+                   action="store_false", default=None,
+                   help="disable PDF input for this launch.")
+    p.add_argument("--allow-sensitive-workspace", action="store_true",
+                   default=False,
+                   help="allow launching with a sensitive directory "
+                        "(home itself, Downloads, Desktop, Documents, ...) "
+                        "as the workspace.  Without this flag such "
+                        "directories are refused.")
     p.add_argument("--version", action="version",
                    version=f"{APP_NAME} {__version__}")
 
@@ -178,6 +204,17 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         "--force", action="store_true",
         help="overwrite an existing config.yaml.",
     )
+    doc_p = sub.add_parser(
+        "doctor",
+        help="check Python/deps/config/workspace/LLM server and exit.",
+    )
+    doc_p.add_argument("--workspace", default=None,
+                       help="workspace directory to check "
+                            "(default: same resolution as a normal launch).")
+    doc_p.add_argument("--url", default=None, help="LLM server URL override.")
+    doc_p.add_argument("--model", default=None, help="model id override.")
+    doc_p.add_argument("--config", default=None,
+                       help="path to a config file.")
     return p.parse_args(argv)
 
 
@@ -186,7 +223,8 @@ def ensure_dirs() -> None:
     SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def resolve_workspace(args: argparse.Namespace) -> Path:
+def resolve_workspace(args: argparse.Namespace,
+                      cfg_workspace: Optional[str] = None) -> Path:
     # v16.0.0: when running as a pip-installed package, the workspace
     # is the directory the user launched the agent from (cwd).  This
     # avoids creating a ``workspace/`` folder inside the user's cwd
@@ -196,6 +234,8 @@ def resolve_workspace(args: argparse.Namespace) -> Path:
         ws = Path(args.workspace).expanduser().resolve()
     elif os.environ.get("TEMAQ_WORKSPACE"):
         ws = Path(os.environ["TEMAQ_WORKSPACE"]).expanduser().resolve()
+    elif cfg_workspace:
+        ws = Path(cfg_workspace).expanduser().resolve()
     elif IS_PIP_INSTALLED:
         ws = Path.cwd().resolve()
     else:
@@ -221,6 +261,9 @@ _ROOT_DIR_NAMES = {
     "downloads", "documents", "desktop",
     "pictures", "photos", "music", "videos",
     "movies", "public", "onedrive", "icloud~", "icloud drive",
+    # Japanese Windows known-folder display names + AppData.
+    "ダウンロード", "ドキュメント", "デスクトップ",
+    "写真", "音楽", "ビデオ", "ムービー", "公開", "appdata",
 }
 
 
@@ -274,8 +317,9 @@ def _warn_if_root_directory(workspace: Path, console: Console) -> None:
     inside ``./workspace`` so the check is irrelevant.  The warning is
     informational only; it does not abort the launch.
     """
-    if not IS_PIP_INSTALLED:
-        return
+    # v19.2.0: build_runtime now REFUSES sensitive workspaces unless
+    # explicitly allowed, so reaching this point with one means the
+    # user opted in (--allow-sensitive-workspace) -- still warn.
     if not _is_root_like_directory(workspace):
         return
     console.print(
@@ -368,7 +412,32 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
             f"endpoint(s) configured.  Primary: "
             f"[bold]{client.base_url}[/]"
         )
-    workspace = resolve_workspace(args)
+    workspace = resolve_workspace(
+        args, cfg_workspace=(cfg.workspace if cfg else None))
+    # v19.2.0: refuse sensitive workspaces (home itself, Downloads,
+    # Desktop, Documents, drive roots, ...) unless explicitly allowed.
+    _allow_sensitive = bool(getattr(args, "allow_sensitive_workspace", False)) or \
+        bool(cfg.allow_sensitive_workspace if cfg else False)
+    if _is_root_like_directory(workspace) and not _allow_sensitive:
+        console.print(
+            "[bold red]Refusing to start:[/] workspace is a sensitive "
+            "directory:")
+        console.print(f"  [yellow]{workspace}[/]")
+        console.print(
+            "[dim]  Operating directly in your home / Downloads / "
+            "Desktop / Documents risks accidental mass deletion.[/]")
+        console.print(
+            "[dim]  Create a project sub-directory and launch there, "
+            "or pass --allow-sensitive-workspace to override.[/]")
+        raise SystemExit(2)
+    # v19.2.0: resolve language/attachment settings (flag > config).
+    _language = getattr(args, "language", None) or (cfg.language if cfg else "auto")
+    _enable_pdf = getattr(args, "enable_pdf_input", None)
+    if _enable_pdf is None:
+        _enable_pdf = cfg.enable_pdf_input if cfg else True
+    _enable_images = getattr(args, "enable_image_input", None)
+    if _enable_images is None:
+        _enable_images = cfg.enable_image_input if cfg else False
     rules = load_rules(workspace)
     if args.session:
         sess = Session.load(args.session)
@@ -492,7 +561,12 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
         context_keep_recent=context_keep_recent,
         show_token_footer=show_token_footer,
         probe_logger=probe_logger,
+        language=_language,
+        enable_pdf_input=bool(_enable_pdf),
+        enable_image_input=bool(_enable_images),
     )
+    runtime._config_path = (str(Path(args.config).expanduser())
+                            if getattr(args, "config", None) else None)
     # v12.0.0: append the skills index to the system prompt so the
     # model knows which skills are available for auto-invoke.  In
     # --v9.0.0 compat mode this is skipped (skills are a v12 feature).
@@ -501,6 +575,7 @@ def build_runtime(args: argparse.Namespace, console: Console) -> AgentRuntime:
             from .skills import build_skills_index
             skills_idx = build_skills_index(workspace)
             if skills_idx:
+                runtime._extra_system_suffix = "\n" + skills_idx
                 runtime.full_system += "\n" + skills_idx
         except Exception:
             pass
@@ -519,8 +594,41 @@ def _v9_agents() -> dict:
     return agents
 
 
+def _doctor_main(args: argparse.Namespace) -> int:
+    from .doctor import run_doctor, format_report, has_failures
+    from .user_config import load_config as _lc
+    cfg_path = Path(args.config) if getattr(args, "config", None) else None
+    cfg = _lc(cfg_path)
+    url = getattr(args, "url", None) or cfg.llm.url
+    model = getattr(args, "model", None) or cfg.llm.model
+    client = LlamaCppClient(url, model, timeout=cfg.llm.timeout,
+                            api_key=cfg.llm.api_key, backend=cfg.llm.backend)
+    ws_arg = getattr(args, "workspace", None)
+    if ws_arg:
+        ws = Path(ws_arg).expanduser().resolve()
+    else:
+        # Same resolution as a normal (non-sensitive-checked) launch.
+        ns = argparse.Namespace(workspace=None)
+        ws = resolve_workspace(ns, cfg_workspace=cfg.workspace)
+    checks = run_doctor(workspace=ws, client=client, config_explicit=cfg_path)
+    print(format_report(checks))
+    return 1 if has_failures(checks) else 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    # v19.2.0 (Windows): force UTF-8 stdio so Japanese paths/errors
+    # don't mojibake under the legacy console codepage.
+    if sys.platform.startswith("win"):
+        for _stream in (sys.stdout, sys.stderr):
+            try:
+                _stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+            except Exception:
+                pass
     args = parse_args(argv or sys.argv[1:])
+
+    # --- v19.2.0: `doctor` subcommand ----------------------------------
+    if getattr(args, "command", None) == "doctor":
+        return _doctor_main(args)
 
     # --- v10.0.0: `init` subcommand -----------------------------------
     if getattr(args, "command", None) == "init":
@@ -577,6 +685,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             max_steps=runtime.max_steps,
             bus=bus,
             console_holder=holder,
+            language=getattr(runtime, "language", "auto"),
+            enable_pdf_input=bool(getattr(runtime, "enable_pdf_input", False)),
+            enable_image_input=bool(getattr(runtime, "enable_image_input", False)),
         )
         # Propagate v10 subsystems to the web runtime.
         web_runtime.mcp_registry = getattr(runtime, "mcp_registry", None)
@@ -592,6 +703,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         # v12.0.0: propagate the skills-augmented system prompt and
         # active-skill state to the web runtime so skills work in
         # --server mode too.
+        web_runtime._config_path = getattr(runtime, "_config_path", None)
+        web_runtime._extra_system_suffix = getattr(runtime, "_extra_system_suffix", "")
         web_runtime.full_system = getattr(runtime, "full_system", web_runtime.full_system)
         web_runtime._active_skills = list(getattr(runtime, "_active_skills", []))
         web_runtime._base_system = getattr(runtime, "_base_system", None)

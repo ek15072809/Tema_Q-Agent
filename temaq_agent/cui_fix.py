@@ -98,6 +98,8 @@ from rich.text import Text
 try:
     from prompt_toolkit import PromptSession as _PTPromptSession
     from prompt_toolkit.history import FileHistory as _PTFileHistory
+    from prompt_toolkit.completion import Completer as _PTCompleter
+    from prompt_toolkit.completion import Completion as _PTCompletion
     from prompt_toolkit.completion import WordCompleter as _PTWordCompleter
     from prompt_toolkit.styles import Style as _PTStyle
     from prompt_toolkit.formatted_text import HTML as _PTHTML
@@ -154,6 +156,8 @@ SLASH_COMMANDS: Dict[str, str] = {
     # v12.0.0: skill management commands.  Individual skills are also
     # invocable directly as /<skill_name>.
     "/skills":   "list installed skills (or type /<skill_name> to use one)",
+    "/doctor":   "check Python/deps/config/workspace/LLM server",
+    "/settings": "show or change settings (/settings <key> <value>)",
 }
 
 
@@ -266,7 +270,103 @@ COLOR_DIVIDER   = "dim"         # vertical/horizontal rules used for layout
 COLOR_HINT      = "dim"         # small hint line under the input rule
 
 
+def ensure_utf8_stdio() -> None:
+    """v19.2.0 (Windows): force UTF-8 stdio so box-drawing / tool
+    glyphs (U+27D0 etc.) don't raise UnicodeEncodeError on cp932
+    consoles.  Safe no-op elsewhere / when unavailable."""
+    if not sys.platform.startswith("win"):
+        return
+    for _s in (sys.stdout, sys.stderr):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+
+def clip_cells(text: str, width: int, middle: bool = False) -> str:
+    """Clip *text* to *width* terminal cells (v19.2.0).
+
+    Uses rich cell widths so CJK / box-drawing characters count as 2
+    -- the old ``len()`` clip let long paths (``cwd: C:\\Users\\...``)
+    overflow the welcome panel and wrap its border.  ``middle=True``
+    ellipsises the centre, keeping both ends of a path visible.
+    """
+    from rich.cells import cell_len as _cell_len
+    if width <= 0:
+        return ""
+    s = str(text)
+    if _cell_len(s) <= width:
+        return s
+
+    def _prefix(n: int) -> str:
+        out = []
+        used = 0
+        for ch in s:
+            w = _cell_len(ch)
+            if used + w > n:
+                break
+            out.append(ch)
+            used += w
+        return "".join(out)
+
+    def _suffix(n: int) -> str:
+        out = []
+        used = 0
+        for ch in reversed(s):
+            w = _cell_len(ch)
+            if used + w > n:
+                break
+            out.append(ch)
+            used += w
+        return "".join(reversed(out))
+
+    if middle and width > 3:
+        left_n = (width - 3) // 2
+        right_n = width - 3 - left_n
+        return _prefix(left_n) + "..." + _suffix(right_n)
+    if width <= 3:
+        return _prefix(width)
+    return _prefix(width - 3) + "..."
+
+
 # -- lightweight history fallback (mirrors cui.py) -------------------------
+
+class SlashCompleter(_PTCompleter if _HAS_PROMPT_TOOLKIT else object):
+    """Show slash-command candidates as soon as the line starts with '/'.
+
+    Also offers installed skill names (``/<skill_name>``).  With
+    ``complete_while_typing`` the menu opens on the first ``/``.
+    """
+
+    def __init__(self, workspace_provider=None):
+        self._workspace_provider = workspace_provider
+
+    def _candidates(self):
+        out = list(SLASH_COMMANDS.items())
+        try:
+            if self._workspace_provider is not None:
+                from .skills import discover_skills
+                for name, info in discover_skills(
+                        self._workspace_provider()).items():
+                    out.append((f"/{name}", info.description or "skill"))
+        except Exception:
+            pass
+        return out
+
+    def get_completions(self, document, complete_event):
+        text = document.text_before_cursor
+        if not text.startswith("/") or " " in text or "\n" in text:
+            return
+        lower = text.lower()
+        seen = set()
+        for cmd, desc in self._candidates():
+            if cmd in seen:
+                continue
+            seen.add(cmd)
+            if cmd.lower().startswith(lower):
+                yield _PTCompletion(cmd, start_position=-len(text),
+                                    display_meta=desc)
+
 
 # -- terminal-row counter (used to pin the footer to the last row) ---------
 
@@ -769,6 +869,7 @@ class FixCUI:
         self.rules_text = rules_text
         self.auto_mode = auto_mode
         self.console = console
+        ensure_utf8_stdio()
 
         # Count terminal rows written so the footer can be pinned to
         # the bottom of the screen (see `_pin_footer`).  Wrapping
@@ -827,10 +928,15 @@ class FixCUI:
             except (ValueError, Exception):
                 pass
 
-            self.pt_session = _PTPromptSession(
+            # v19.2.0: PromptSession creation can fail on Windows when
+            # TERM is set to a non-Windows value (NoConsoleScreenBufferError)
+            # or stdin is not a console.  Fall back to plain input
+            # instead of crashing at startup.
+            try:
+                self.pt_session = _PTPromptSession(
                 history=_PTFileHistory(str(HISTORY_FILE)),
-                completer=_PTWordCompleter(
-                    list(SLASH_COMMANDS.keys()), ignore_case=True,
+                completer=SlashCompleter(
+                    workspace_provider=lambda: self.runtime.workspace,
                 ),
                 style=_PTStyle.from_dict({
                     "prompt": "fg:#56B6C2 bold",
@@ -846,8 +952,19 @@ class FixCUI:
                 prompt_continuation=lambda width, line_number, wrap_count: (
                     " " * width
                 ),
-            )
-            self._has_pt = True
+                )
+            except Exception:
+                self.pt_session = _SimplePromptSession(
+                    history=_FileHistoryLite(str(HISTORY_FILE)),
+                )
+                self._has_pt = False
+                self.console.print(
+                    "[yellow]note:[/] prompt_toolkit could not initialise "
+                    "this console -- running in plain-input mode "
+                    "(slash commands still work, but no inline completion)."
+                )
+            else:
+                self._has_pt = True
         else:
             self.pt_session = _SimplePromptSession(
                 history=_FileHistoryLite(str(HISTORY_FILE)),
@@ -934,24 +1051,18 @@ class FixCUI:
         # 2-column border, plus the divider column (1 char + 2*2 padding
         # from the grid) = roughly 9 chars of overhead.  The left
         # column gets ~2/5 of the remaining width (ratio=2 vs 3).
-        total_width = max(40, self.console.width)
+        total_width = max(24, self.console.width)
         # overhead: 2 border + 2 left pad + 2 right pad + 1 divider +
         # 2*2 grid padding (left/right of divider) = 11
         avail = max(20, total_width - 11)
-        left_col_width = max(15, int(avail * 2 / 5))
-        right_col_width = max(15, int(avail * 3 / 5))
+        left_col_width = max(8, int(avail * 2 / 5))
+        right_col_width = max(8, int(avail * 3 / 5))
 
         def _clip(s: str, width: int) -> str:
-            """Clip *s* to *width* columns, adding ``...`` if truncated."""
-            # Use a simple char-count clip; wide (CJK) characters may
-            # render as 2 columns but this is a best-effort clip that
-            # keeps the line on a single terminal row in the common
-            # ASCII case.
-            if len(s) <= width:
-                return s
-            if width <= 3:
-                return s[:width]
-            return s[: width - 3] + "..."
+            # v19.2.0: cell-width clip (CJK chars count as 2 cells) so
+            # long model/cwd lines can no longer wrap and break the
+            # panel border.
+            return clip_cells(s, width)
 
         # -- left column: greeting + runtime/session info -----------
         # v13.0.0: dropped the blank separator line so the body is
@@ -966,8 +1077,8 @@ class FixCUI:
             f"session: {self.runtime.session.id}",
             left_col_width,
         )
-        cwd_str = _clip(
-            f"cwd: {self.runtime.workspace}", left_col_width,
+        cwd_str = clip_cells(
+            f"cwd: {self.runtime.workspace}", left_col_width, middle=True,
         )
         left_lines: List[Text] = [
             Text("Ready to work.", style="green"),
@@ -1054,11 +1165,12 @@ class FixCUI:
         flat = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
         bar = f"> {flat}"
         # v13.0.0: clip to terminal width so the bar never wraps.
+        # v19.2.0: clip/pad by terminal cells, not characters, so CJK
+        # prompts do not overflow into a wrapped second row.
+        from rich.cells import cell_len as _cell_len
         width = self.console.width
-        if len(bar) > width:
-            bar = bar[:width]
-        else:
-            bar = bar.ljust(width)
+        bar = clip_cells(bar, width)
+        bar = bar + " " * max(0, width - _cell_len(bar))
         self.console.print(Text(bar, style="bold white on #303030"))
 
     def _pin_footer(self) -> None:
@@ -1105,7 +1217,8 @@ class FixCUI:
             self.console.print(f"[{COLOR_HINT}]/help for shortcuts[/]")
             try:
                 if self._has_pt:
-                    line = self.pt_session.prompt(self._pt_prompt_prefix())
+                    line = self.pt_session.prompt(
+                        self._pt_prompt_prefix(), complete_while_typing=True)
                 else:
                     line = self.pt_session.prompt(self.PROMPT_PREFIX)
             except (EOFError, KeyboardInterrupt):
@@ -1258,7 +1371,7 @@ class FixCUI:
         elif cmd == "/history":
             self._show_history()
         elif cmd == "/models":
-            self._show_models()
+            self._show_models(arg)
         elif cmd == "/workspace":
             self._show_workspace()
         elif cmd == "/auto":
@@ -1285,6 +1398,10 @@ class FixCUI:
         # v12.0.0: /skills lists installed skills.
         elif cmd == "/skills":
             self._show_skills()
+        elif cmd == "/doctor":
+            self._show_doctor()
+        elif cmd == "/settings":
+            self._show_settings(arg)
         else:
             # v12.0.0: try to interpret the command as a skill name
             # (/<skill_name>).  If it matches a local skill or can be
@@ -1396,6 +1513,7 @@ class FixCUI:
         self.runtime.agent = ag
         from .permissions import PermissionEngine
         self.runtime.permission = PermissionEngine(ag.permission)
+        self.runtime.refresh_system_prompt()
         self.console.print(f"[green]Switched to agent:[/] {ag.name}")
 
     def _list_tools(self) -> None:
@@ -1451,18 +1569,54 @@ class FixCUI:
             t.add_row(str(i), role_label, content or "[dim](empty)[/]")
         self.console.print(t)
 
-    def _show_models(self) -> None:
+    def _show_models(self, arg: str = "") -> None:
+        # v19.2.0: /models <index|model-id> switches the active endpoint.
+        if arg.strip():
+            from .settings_store import switch_model
+            try:
+                switch_model(self.runtime.client, arg.strip())
+            except Exception as exc:
+                self.console.print(f"[red]{exc}[/]")
+                return
+            try:
+                from .settings_store import save_updates
+                _cp = getattr(self.runtime, "_config_path", None)
+                save_updates({"llm.model": self.runtime.client.model},
+                             explicit_path=Path(_cp) if _cp else None)
+            except Exception:
+                pass
+            self.console.print(
+                f"[green]model switched:[/] {self.runtime.client.model} "
+                f"({self.runtime.client.base_url})")
+            return
         ok = self.runtime.client.ping()
         status = "[green]online[/]" if ok else "[red]offline[/]"
+        from .settings_store import endpoint_rows
+        t = Table(title="models / endpoints  (/models <index|model> to switch)",
+                  border_style="cyan")
+        t.add_column("#", justify="right")
+        t.add_column("model", style="bold cyan")
+        t.add_column("url")
+        t.add_column("active")
+        for r in endpoint_rows(self.runtime.client):
+            t.add_row(str(r["index"]), r["model"], r["url"],
+                      "[green]*[/]" if r["active"] else "")
+        self.console.print(t)
+        server_models = []
+        try:
+            server_models = self.runtime.client.list_models()  # type: ignore[attr-defined]
+        except Exception:
+            pass
+        extra = ""
+        if server_models:
+            extra = "\nserver models: " + ", ".join(server_models[:10])
         self.console.print(Panel(
-            f"server    : {self.runtime.client.base_url}\n"
             f"status    : {status}\n"
-            f"model     : {self.runtime.client.model}\n"
             f"agent     : {self.runtime.agent.name}\n"
             f"max_steps : {self.runtime.max_steps}\n"
             f"timeout   : {self.runtime.client.timeout}s\n"
             f"workspace : {self.runtime.workspace}\n"
-            f"allow_all : {'on' if self.runtime.permission.allow_all else 'off'}",
+            f"allow_all : {'on' if self.runtime.permission.allow_all else 'off'}{extra}",
             title="models / status", border_style="cyan",
         ))
 
@@ -1643,6 +1797,77 @@ class FixCUI:
                       str(len(h.get("files", []))),
                       str(len(h.get("created", []))))
         self.console.print(t)
+
+    def _show_doctor(self) -> None:
+        from .doctor import run_doctor, format_report
+        checks = run_doctor(workspace=self.runtime.workspace,
+                            client=self.runtime.client)
+        self.console.print(Panel(format_report(checks), title="doctor",
+                                 border_style="cyan"))
+
+    def _show_settings(self, arg: str = "") -> None:
+        """v19.2.0 settings screen: list, or set with `/settings k v`."""
+        from .settings_store import (
+            AppSettings, EDITABLE_KEYS, RESTART_KEYS, apply_to_runtime,
+            config_path, save_updates, t as _t,
+        )
+        lang = str(getattr(self.runtime, "language", "auto") or "auto")
+        _cfg_path = getattr(self.runtime, "_config_path", None)
+        _cfg_explicit = Path(_cfg_path) if _cfg_path else None
+        arg = (arg or "").strip()
+        if arg:
+            parts = arg.split(None, 1)
+            if len(parts) == 2 and parts[0] in EDITABLE_KEYS:
+                key, raw_val = parts[0], parts[1].strip()
+                try:
+                    coerced = save_updates({key: raw_val},
+                                           explicit_path=_cfg_explicit)
+                except Exception as exc:
+                    self.console.print(f"[red]{exc}[/]")
+                    return
+                settings = AppSettings.load(_cfg_explicit)
+                apply_to_runtime(self.runtime, settings)
+                note = ""
+                if key in RESTART_KEYS:
+                    note = _t(lang, "（次回起動から反映）", " (applies on next launch)")
+                self.console.print(
+                    f"[green]setting saved:[/] {key} = {coerced[key]}{note}")
+                if key in ("language", "agent"):
+                    self.runtime.refresh_system_prompt()
+                return
+            self.console.print(
+                "[yellow]usage:[/] /settings            (show settings)\n"
+                "       /settings <key> <value>\n"
+                "keys: " + ", ".join(EDITABLE_KEYS))
+            return
+        s = AppSettings.load(_cfg_explicit)
+        rows = [
+            ("language", s.language),
+            ("enable_pdf_input", s.enable_pdf_input),
+            ("enable_image_input", s.enable_image_input),
+            ("allow_sensitive_workspace", s.allow_sensitive_workspace),
+            ("show_token_footer", s.show_token_footer),
+            ("max_steps", s.max_steps),
+            ("auto", s.auto),
+            ("agent", s.agent),
+            ("workspace", s.workspace or str(self.runtime.workspace)),
+            ("llm.url", s.llm_url),
+            ("llm.model", s.llm_model),
+            ("llm.timeout", s.llm_timeout),
+            ("host/port", f"{s.host}:{s.port}"),
+            ("context_budget", s.context_budget),
+            ("config_file", str(config_path())),
+        ]
+        t = Table(title="settings  (/settings <key> <value> to change)",
+                  border_style="cyan")
+        t.add_column("key", style="bold cyan")
+        t.add_column("value")
+        for k, v in rows:
+            t.add_row(k, str(v))
+        self.console.print(t)
+        self.console.print(
+            "[dim]workspace/host/port/url/timeout/agent apply on next "
+            "launch; language/attachments/footer/steps apply now.[/]")
 
     def _show_repomap(self) -> None:
         """Print a compact repo map of the workspace."""

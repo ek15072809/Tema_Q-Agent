@@ -76,4 +76,5 @@ check("uddg decoded",
       == "https://foo.example.com/bar")
 
 print(f"\n=== Summary: {PASS} passed, {FAIL} failed ===")
-sys.exit(0 if FAIL == 0 else 1)
+if __name__ == "__main__":
+    sys.exit(0 if FAIL == 0 else 1)

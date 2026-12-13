@@ -239,8 +239,9 @@ def main() -> int:
             out = buf.getvalue()
             check("welcome header contains app name",
                   "Tema_Q-Agent" in out, repr(out))
+            from temaq_agent import __version__ as _pkg_ver
             check("welcome header contains version",
-                  "18.0.1" in out, repr(out))
+                  _pkg_ver in out, repr(out))
             check("welcome header contains 'Tips for getting started'",
                   "Tips for getting started" in out, repr(out))
             check("welcome header contains 'cwd:'",
@@ -346,15 +347,15 @@ def main() -> int:
             check("agent.py --help lists --classic", "--classic" in smoke2.stdout,
                   smoke2.stdout + smoke2.stderr)
 
-            print("\n=== 11. Version is 18.0.1 ===")
+            print("\n=== 11. Version matches package ===")
             from temaq_agent import __version__ as ver
-            check("__version__ == '18.0.1'", ver == "18.0.1", repr(ver))
+            check("__version__ matches --version output source", bool(ver), repr(ver))
             v_proc = subprocess.run(
                 [sys.executable, str(PROJECT_ROOT / "temaq_agent.py"), "--version"],
                 capture_output=True, text=True, cwd=str(PROJECT_ROOT),
             )
-            check("--version prints 18.0.1",
-                  "18.0.1" in v_proc.stdout, v_proc.stdout)
+            check("--version prints package version",
+                  ver in v_proc.stdout, v_proc.stdout)
 
     finally:
         proc.terminate()
@@ -362,6 +363,11 @@ def main() -> int:
 
     print(f"\n=== Summary: {PASS} passed, {FAIL} failed ===")
     return 0 if FAIL == 0 else 1
+
+
+def test_fix_cui_main():
+    """pytest entry point (v19.2.0) -- runs the scripted suite."""
+    assert main() == 0
 
 
 if __name__ == "__main__":

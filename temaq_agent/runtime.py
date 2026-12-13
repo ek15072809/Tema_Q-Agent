@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -44,58 +45,11 @@ from .tokenizer import estimate_tokens, estimate_messages_tokens
 ACTIVE_RUNTIME: List[Optional["AgentRuntime"]] = [None]
 
 
-# v19.0.0: language detection by script.  Used to inject a
-# ``RESPOND_IN_LANGUAGE: <lang>`` reminder at the end of the messages
-# list so the LLM is reminded on EVERY iteration which language to use.
-# Detection is by character script (Hiragana/Katakana → Japanese,
-# Hangul → Korean, Hanzi → Chinese), not by locale or by NLP -- this
-# is fast, deterministic, and works for the common case.  When the
-# user's message is mixed-script or ambiguous, we fall back to English.
-import unicodedata
-
-
-def _detect_language(text: str) -> str:
-    """v19.0.0: detect the dominant script of ``text`` and return a
-    language code.
-
-    Returns one of: ``"japanese"``, ``"korean"``, ``"chinese"``,
-    ``"english"``.  Detection is by counting characters in each script
-    family; the majority wins.  If no CJK characters are present,
-    returns ``"english"`` (the default).
-
-    This is intentionally simple -- it does NOT distinguish between
-    Simplified and Traditional Chinese, and it treats any Hanzi
-    (including Japanese Kanji) as Chinese unless Hiragana/Katakana are
-    also present (in which case it's Japanese).
-    """
-    if not text:
-        return "english"
-    hira_kata = 0  # Hiragana + Katakana → Japanese
-    hangul = 0     # Hangul → Korean
-    hanzi = 0      # Hanzi / CJK Unified → Chinese (or Japanese Kanji)
-    latin = 0
-    for ch in text:
-        cp = ord(ch)
-        # Hiragana: U+3040-U+309F, Katakana: U+30A0-U+30FF
-        if 0x3040 <= cp <= 0x30FF:
-            hira_kata += 1
-        # Hangul Syllables: U+AC00-U+D7AF
-        elif 0xAC00 <= cp <= 0xD7AF:
-            hangul += 1
-        # CJK Unified Ideographs: U+4E00-U+9FFF
-        elif 0x4E00 <= cp <= 0x9FFF:
-            hanzi += 1
-        elif ch.isalpha():
-            latin += 1
-    # If Hiragana/Katakana present, it's Japanese (Kanji is also used
-    # in Japanese, but the presence of kana is disambiguating).
-    if hira_kata > 0:
-        return "japanese"
-    if hangul > 0:
-        return "korean"
-    if hanzi > 0:
-        return "chinese"
-    return "english"
+# Output-language decision is the model's job (see LANGUAGE_RULE in
+# agents.py): the runtime does not guess a language from the prompt
+# and injects no per-turn language reminder.  The `language` setting,
+# when set, is passed to the model as a preference in the system
+# prompt only.
 
 
 # v19.0.0: detect invalid tool calls.  The LLM sometimes emits
@@ -251,6 +205,11 @@ class AgentRuntime:
         context_keep_recent: int = 8,
         show_token_footer: bool = True,
         probe_logger: Optional[Any] = None,
+        # v19.2.0 settings (defaults preserve direct-construction behaviour
+        # in tests: attachments off unless a caller opts in via settings).
+        language: str = "auto",
+        enable_pdf_input: bool = False,
+        enable_image_input: bool = False,
     ):
         self.agent = agent
         self.client = client
@@ -283,65 +242,162 @@ class AgentRuntime:
         self.probe_logger = probe_logger
         # Files modified during this session (for repo-map priority).
         self._touched_files: List[str] = []
+        # v19.2.0 (Windows): UTF-8 stdio so glyph rendering cannot
+        # raise UnicodeEncodeError on cp932 consoles (also covers
+        # direct AgentRuntime use outside cli.main).
+        if sys.platform.startswith("win"):
+            for _s in (sys.stdout, sys.stderr):
+                try:
+                    _s.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+                except Exception:
+                    pass
         # v12.0.0: active skills (user-invoked via /<skill_name>).  Each
         # entry is the formatted skill content string.  These are
         # appended to ``full_system`` dynamically by ``_refresh_skills``
         # so they appear in every subsequent LLM call's system prompt.
         self._active_skills: List[str] = []
         self._base_system: Optional[str] = None
+        # v19.2.0: settings + pieces needed to rebuild full_system when
+        # settings (or the active agent) change mid-session.
+        self.language = language
+        self.enable_pdf_input = enable_pdf_input
+        self.enable_image_input = enable_image_input
+        self._rules_text = rules_text or ""
+        self._extra_system_suffix = ""
+        self._is_subagent = False
+        self._progress_sink: Optional[Callable[[str], None]] = None
 
-        sys_parts = [agent.system_prompt]
-        # v19.0.0: enriched ENVIRONMENT block.  The original v16 version
-        # only included the workspace path; the LLM was making
-        # assumptions about the OS / shell / Python version that
-        # sometimes led to platform-inappropriate commands (e.g.
-        # suggesting ``ls -la`` on Windows, or assuming Python 3.10
-        # syntax on 3.9).  We now include:
-        #   * workspace (absolute path)
-        #   * OS / platform (linux / darwin / win32)
-        #   * Python version
-        #   * current shell (from $SHELL, best-effort)
-        #   * whether the agent is pip-installed or cloned-repo
-        #   * current working directory at launch time
-        import platform as _platform
-        import sys as _sys
-        try:
-            shell_env = os.environ.get("SHELL") or os.environ.get("COMSPEC") or "(unknown)"
-        except Exception:
-            shell_env = "(unknown)"
-        from .config import IS_PIP_INSTALLED as _is_pip
-        # v19.0.0: best-effort launch cwd.  ``Path.cwd()`` can raise
-        # FileNotFoundError if the process's cwd was deleted out from
-        # under it (common in test environments).  Fall back to the
-        # workspace path in that case.
-        try:
-            launch_cwd = str(Path.cwd())
-        except Exception:
-            launch_cwd = str(workspace)
-        sys_parts.append(
-            f"\n\n--- ENVIRONMENT ---\n"
-            f"workspace: {workspace}\n"
-            f"all file operations are restricted to this workspace.\n"
-            f"os: {_platform.system()} {_platform.release()} ({_platform.machine()})\n"
-            f"python: {_sys.version.split()[0]}\n"
-            f"shell: {shell_env}\n"
-            f"install mode: {'pip-installed' if _is_pip else 'cloned-repo'}\n"
-            f"launch cwd: {launch_cwd}\n"
+        # v19.2.0: the long ENVIRONMENT block (OS/Python/shell/cwd/...)
+        # moved to the on-demand `envinfo` tool; only the workspace line
+        # stays in every prompt.  Attachment/language blocks are added
+        # only when the corresponding setting is enabled, so models
+        # that cannot read images never pay context for them.
+        self.full_system = self._build_base_system()
+
+    def _attachments_block(self) -> str:
+        lines = []
+        if getattr(self, "enable_pdf_input", False):
+            lines.append(
+                "PDF input is enabled: read(filePath='x.pdf') returns "
+                "extracted text.")
+        if getattr(self, "enable_image_input", False):
+            lines.append(
+                "Image input is enabled: read(filePath='x.png') loads "
+                "the image for this model.")
+        if not lines:
+            return ""
+        return "\n--- ATTACHMENTS ---\n" + "\n".join(lines)
+
+    def _language_block(self) -> str:
+        # A preference for the model, not a runtime override: the model
+        # makes the final output-language decision (an explicit request
+        # in the user's message, e.g. a translation target, wins).
+        lang = str(getattr(self, "language", "auto") or "auto").lower()
+        if lang in ("ja", "jp", "japanese"):
+            return ("\n--- RESPONSE LANGUAGE (settings) ---\n"
+                    "Preferred response language: Japanese. Use it "
+                    "unless the user explicitly requests another output "
+                    "language. Code/paths/commands stay in English.")
+        if lang in ("en", "english"):
+            return ("\n--- RESPONSE LANGUAGE (settings) ---\n"
+                    "Preferred response language: English. Use it "
+                    "unless the user explicitly requests another output "
+                    "language. Code/paths/commands stay in English.")
+        return ""
+
+    def _build_base_system(self) -> str:
+        parts = [self.agent.system_prompt]
+        parts.append(
+            f"\n---\nworkspace: {self.workspace}\n"
+            "all file operations are restricted to this workspace. "
+            "Call envinfo for OS/shell/Python details when needed."
         )
+        att = self._attachments_block()
+        if att:
+            parts.append(att)
+        lang = self._language_block()
+        if lang:
+            parts.append(lang)
+        rules_text = getattr(self, "_rules_text", "") or ""
         if rules_text.strip():
-            sys_parts.append(
+            parts.append(
                 "\n--- PROJECT RULES (AGENTS.md) ---\n" + rules_text.strip()
             )
-        # v10.0.0: append MCP tool list (compact, ~1 line each).
-        if mcp_registry is not None and mcp_registry.has_tools():
+        if self.mcp_registry is not None and self.mcp_registry.has_tools():
             mcp_lines = []
-            for full_name, spec in mcp_registry.list_tools().items():
+            for full_name, spec in self.mcp_registry.list_tools().items():
                 desc = (spec.get("description") or "")[:80]
                 mcp_lines.append(f"  {full_name} -- {desc}")
-            sys_parts.append(
+            parts.append(
                 "\n--- MCP TOOLS (external) ---\n" + "\n".join(mcp_lines)
             )
-        self.full_system = "\n".join(sys_parts)
+        return "\n".join(parts)
+
+    def _inject_vision_messages(self, messages: List[Dict[str, Any]]) -> None:
+        """v19.2.0: turn [[temaq-image:path]] tool-result markers into
+        multimodal user messages (only when image input is enabled)."""
+        if not getattr(self, "enable_image_input", False):
+            return
+        import base64 as _b64
+        _mimes = {".png": "image/png", ".jpg": "image/jpeg",
+                  ".jpeg": "image/jpeg", ".gif": "image/gif",
+                  ".webp": "image/webp", ".bmp": "image/bmp"}
+        out: List[Dict[str, Any]] = []
+        changed = False
+        for m in messages:
+            out.append(m)
+            if m.get("role") != "tool":
+                continue
+            content = m.get("content")
+            if not isinstance(content, str):
+                continue
+            hit = re.search(r"\[\[temaq-image:([^\]]+)\]\]", content)
+            if not hit:
+                continue
+            rel = hit.group(1).strip()
+            p = self.workspace / rel
+            try:
+                if not p.is_file() or p.stat().st_size > 10 * 1024 * 1024:
+                    continue
+                mime = _mimes.get(p.suffix.lower())
+                if not mime:
+                    continue
+                data_url = "data:%s;base64,%s" % (
+                    mime, _b64.b64encode(p.read_bytes()).decode("ascii"))
+            except Exception:
+                continue
+            out.append({
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": f"[attached image: {rel}]"},
+                    {"type": "image_url",
+                     "image_url": {"url": data_url}},
+                ],
+            })
+            changed = True
+        if changed:
+            messages[:] = out
+
+    def refresh_system_prompt(self) -> None:
+        """Rebuild ``full_system`` after settings/agent changes.
+
+        Preserves the skills index suffix (``_extra_system_suffix``,
+        set by cli.py) and any active user-invoked skills.
+        """
+        base = self._build_base_system()
+        suffix = getattr(self, "_extra_system_suffix", "") or ""
+        if suffix:
+            base = base + suffix
+        self._base_system = base
+        active = getattr(self, "_active_skills", []) or []
+        if active:
+            block = (
+                "\n\n--- ACTIVE SKILL (user-invoked) ---\n"
+                + "\n\n---\n\n".join(active)
+            )
+            self.full_system = base + block
+        else:
+            self.full_system = base
 
     # ----- permission prompt ---------------------------------------------
 
@@ -657,6 +713,19 @@ class AgentRuntime:
         ctx.permission = self.permission
         ctx.console = console
         ctx.ask_user = self.ask_user
+        ctx.enable_pdf_input = bool(getattr(self, "enable_pdf_input", False))
+        ctx.enable_image_input = bool(getattr(self, "enable_image_input", False))
+        ctx.language = str(getattr(self, "language", "auto") or "auto")
+        ctx.progress_cb = getattr(self, "_progress_sink", None)
+        # v19.2.0: diff preview before mutating tools run.
+        if name in ("write", "edit", "multiedit", "patch"):
+            try:
+                from .diff_preview import build_diff_preview
+                preview = build_diff_preview(name, args, self.workspace)
+            except Exception:
+                preview = ""
+            if preview:
+                self._render_diff_preview(console, name, args, preview)
         try:
             result = tool.execute(args, ctx)
             # v10.0.0: track created files for /undo.
@@ -980,14 +1049,13 @@ class AgentRuntime:
         # PermissionRedirect prompts) starts with a fresh tool-call
         # budget and a fresh read-duplicate-detection history.
         self._reset_per_turn_state()
-
-        # v19.0.0: detect the user's language from the prompt text and
-        # store it.  This is injected as a ``RESPOND_IN_LANGUAGE``
-        # reminder at the end of the messages list on every LLM call
-        # iteration, so the model is constantly reminded which language
-        # to use.  This is the runtime-level enforcement that backs up
-        # the LANGUAGE_RULE in the system prompt.
-        self._detected_language = _detect_language(user_text)
+        # v19.2.0: one fallback notice per user prompt (first LLM call).
+        _begin = getattr(self.client, "begin_turn", None)
+        if callable(_begin):
+            try:
+                _begin()
+            except Exception:
+                pass
 
         self.session.add("user", user_text)
         self.session.save()
@@ -1024,6 +1092,11 @@ class AgentRuntime:
 
         steps = 0
         final_text = ""
+        # Turn-stats baseline (rendered when the turn finishes).
+        _turn_tok_in0 = SESSION_STATS.get("tokens_in", 0)
+        _turn_tok_out0 = SESSION_STATS.get("tokens_out", 0)
+        _llm_seconds = 0.0
+        _llm_t0 = time.monotonic()
         # v19.0.0: retry counter for invalid LLM output.  When the LLM
         # emits an empty response or malformed tool calls, we retry up
         # to 2 times within the same step (without consuming a step
@@ -1045,27 +1118,7 @@ class AgentRuntime:
                 [{"role": "system", "content": self.full_system}]
                 + history
             )
-            # v19.0.0: append a language reminder at the END of the
-            # messages list.  This is the most effective position
-            # because the LLM attends strongly to the last messages.
-            # We use the "system" role because mid-conversation system
-            # messages are supported by the Jinja chat template and
-            # are treated as high-priority instructions.  The reminder
-            # is NOT stored in session.messages, so it does not
-            # pollute the conversation history or the probe dataset.
-            detected_lang = getattr(self, "_detected_language", "english")
-            if detected_lang and detected_lang != "english":
-                messages.append({
-                    "role": "system",
-                    "content": (
-                        f"RESPOND_IN_LANGUAGE: {detected_lang}. "
-                        f"You MUST write your final answer, all "
-                        f"narration, summaries, and error messages in "
-                        f"{detected_lang}.  Code, file paths, and "
-                        f"command names stay in English.  This is a "
-                        f"hard rule -- do not switch to English."
-                    ),
-                })
+            self._inject_vision_messages(messages)
             tools_schema = self.agent.to_json_schema_tools(self.registry)
             # v10.0.0: append MCP tool schemas so the LLM can call them.
             if self.mcp_registry is not None and self.mcp_registry.has_tools():
@@ -1099,6 +1152,7 @@ class AgentRuntime:
                 # characters. StreamGate holds back anything ambiguous
                 # until certain it will never need to be retracted, so
                 # nothing is ever printed twice or left behind.
+                _llm_t0 = time.monotonic()
                 stream_buf = ""
                 gate = StreamGate()
                 tc_accum: Dict[int, Dict[str, Any]] = {}
@@ -1177,6 +1231,7 @@ class AgentRuntime:
                     return f"[error: {exc}]"
                 raise
             self._on_llm_end(console)
+            _llm_seconds += time.monotonic() - _llm_t0
 
             # v5.8.0: flush anything StreamGate is still holding (e.g. a
             # short answer with no thinking tags, which never crossed
@@ -1234,7 +1289,6 @@ class AgentRuntime:
                 )
                 for tc in tool_calls
             )
-            detected_lang = getattr(self, "_detected_language", "english")
             if (is_empty_output or all_tools_invalid) and \
                     invalid_retry_count < MAX_INVALID_RETRIES:
                 invalid_retry_count += 1
@@ -1254,7 +1308,8 @@ class AgentRuntime:
                     f"intended to call a tool, use the exact tool name "
                     f"and valid JSON arguments as documented in the "
                     f"system prompt.  If you intended to answer, write "
-                    f"the answer in {detected_lang}."
+                    f"the answer in the output language you decided "
+                    f"for this turn."
                 ))
                 # Don't consume a step iteration for the retry.
                 steps -= 1
@@ -1297,6 +1352,8 @@ class AgentRuntime:
                     "assistant", content,
                     thinking=raw_thinking if raw_thinking else None,
                 )
+                self._finish_turn_stats(
+                    console, _llm_seconds, _turn_tok_in0, _turn_tok_out0)
                 break
 
             # Reconstruct a message-shaped dict so the session's
@@ -1400,7 +1457,12 @@ class AgentRuntime:
                 if tname in ("write", "edit") and "error" not in result:
                     wrote_files_this_turn = True
 
+                _img_path = None
+                if isinstance(result, dict):
+                    _img_path = result.pop("_image_path", None)
                 result_str = json.dumps(result, ensure_ascii=False)
+                if _img_path:
+                    result_str += f"\n[[temaq-image:{_img_path}]]"
                 # v19.0.0: bypass the 6000-char truncation when the
                 # tool explicitly marks the result as a "complete read"
                 # (via the ``_complete_read`` flag set by the read tool
@@ -1422,6 +1484,8 @@ class AgentRuntime:
             self.session.save()
 
         else:
+            self._finish_turn_stats(
+                console, _llm_seconds, _turn_tok_in0, _turn_tok_out0)
             final_text = "(max steps reached)"
             # v11.0.0: use "assistant" role instead of "system" -- the
             # Jinja chat template requires system messages only at the
@@ -1450,6 +1514,60 @@ class AgentRuntime:
     # style without touching the tool-call loop.  The default
     # implementations reproduce the original v1.3.0 behaviour exactly,
     # so the original TemaQCUI is unaffected by the v1.3.5 hook split.
+
+    def _finish_turn_stats(
+        self, console: Console, llm_seconds: float,
+        tok_in0: int, tok_out0: int,
+    ) -> None:
+        """Render one dim stats line at turn end (model, turn tokens,
+        chat totals, generation speed)."""
+        turn_in = max(0, SESSION_STATS.get("tokens_in", 0) - tok_in0)
+        turn_out = max(0, SESSION_STATS.get("tokens_out", 0) - tok_out0)
+        total_in = SESSION_STATS.get("tokens_in", 0)
+        total_out = SESSION_STATS.get("tokens_out", 0)
+        tps = (turn_out / llm_seconds) if llm_seconds > 0.001 and turn_out else 0.0
+        stats = {
+            "model": self.client.model,
+            "turn_tokens_in": turn_in,
+            "turn_tokens_out": turn_out,
+            "total_tokens_in": total_in,
+            "total_tokens_out": total_out,
+            "llm_seconds": round(llm_seconds, 3),
+            "tokens_per_second": round(tps, 1),
+        }
+        SESSION_STATS["last_turn_tokens_in"] = turn_in
+        SESSION_STATS["last_turn_tokens_out"] = turn_out
+        SESSION_STATS["last_turn_tps"] = round(tps, 1)
+        SESSION_STATS["last_turn_model"] = self.client.model
+        try:
+            self._render_turn_stats(console, stats)
+        except Exception:
+            pass
+
+    def _render_turn_stats(self, console: Console, stats: Dict[str, Any]) -> None:
+        console.print(
+            f"[dim]model: {stats['model']} · "
+            f"turn: ~{stats['turn_tokens_in']:,} in / "
+            f"~{stats['turn_tokens_out']:,} out · "
+            f"chat total: ~{stats['total_tokens_in']:,} in / "
+            f"~{stats['total_tokens_out']:,} out · "
+            f"{stats['tokens_per_second']:.1f} t/s[/]"
+        )
+
+    def _render_diff_preview(
+        self, console: Console, name: str, args: Dict[str, Any], preview: str,
+    ) -> None:
+        """v19.2.0 default: dim diff lines before a mutating tool runs."""
+        console.print("[dim]diff preview:[/]")
+        for line in preview.splitlines():
+            style = "dim"
+            if line.startswith("+++") or line.startswith("+"):
+                style = "green"
+            elif line.startswith("---") or line.startswith("-"):
+                style = "red"
+            elif line.startswith("@@"):
+                style = "cyan"
+            console.print(line, style=style, markup=False, highlight=False)
 
     def _render_step_indicator(
         self, console: Console, steps: int, max_steps: int, msg_count: int,

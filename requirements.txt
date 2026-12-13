@@ -1,4 +1,4 @@
-# Tema_Q-Agent dependencies (v18.0.1)
+# Tema_Q-Agent dependencies (v19.2.0)
 rich>=13.0.0
 prompt_toolkit>=3.0.0
 playwright>=1.40.0; python_version >= "3.9"

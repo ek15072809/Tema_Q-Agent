@@ -182,6 +182,22 @@ class TemaQConfig:
     # entry in ``llm_fallbacks`` in order until one succeeds.  Empty
     # by default -- single-endpoint operation is unchanged.
     llm_fallbacks: List[LLMConfig] = field(default_factory=list)
+    # v19.2.0: UI / response language.  "auto" detects from each user
+    # message (previous behaviour); "ja" forces Japanese and "en"
+    # forces English regardless of the detected language.
+    language: str = "auto"
+    # v19.2.0: allow launching with a sensitive directory (home itself,
+    # Downloads, Desktop, ...) as the workspace.  Default False -- the
+    # CLI refuses to start there unless this (or --allow-sensitive-workspace)
+    # is set.
+    allow_sensitive_workspace: bool = False
+    # v19.2.0: attachment inputs.  PDF text extraction is on by default;
+    # image input is OFF by default because sending base64 images to a
+    # model that cannot see them only wastes context.  Both are gated
+    # again in the `read` tool, and the system prompt only mentions
+    # attachments that are enabled.
+    enable_pdf_input: bool = True
+    enable_image_input: bool = False
 
 
 # --- Loader ------------------------------------------------------------------
@@ -340,6 +356,10 @@ def load_config(explicit_path: Optional[Path] = None) -> TemaQConfig:
         show_token_footer=bool(raw.get("show_token_footer", True)),
         enable_checkpoints=bool(raw.get("enable_checkpoints", True)),
         max_checkpoints=int(raw.get("max_checkpoints", 20)),
+        language=str(raw.get("language", os.environ.get("TEMAQ_LANGUAGE", "auto")) or "auto"),
+        allow_sensitive_workspace=bool(raw.get("allow_sensitive_workspace", False)),
+        enable_pdf_input=bool(raw.get("enable_pdf_input", True)),
+        enable_image_input=bool(raw.get("enable_image_input", False)),
     )
     if os.environ.get("TEMAQ_MAX_STEPS"):
         try:
@@ -413,6 +433,17 @@ llm:
 #
 # Priority is top-to-bottom.  When the primary returns an error, the
 # next endpoint is tried.  Rate-limit waits are NOT considered errors.
+
+# ---- Language / attachments / safety (v19.2.0) ------------------------------
+# language: auto       # auto (detect per message) | ja | en
+# allow_sensitive_workspace: false  # allow home/Downloads/etc. as workspace.
+# enable_pdf_input: true     # read tool extracts PDF text.
+# enable_image_input: false  # only for vision-capable models (default off
+#                            # so non-vision models don't waste context).
+# These can also be changed from the /settings command (CLI) or the
+# settings page (web UI); CLI flags --language / --enable-images /
+# --disable-images / --enable-pdf / --disable-pdf /
+# --allow-sensitive-workspace override them for one launch.
 
 # ---- Agent & workspace ------------------------------------------------------
 # agent: build        # "build" (writes files) or "plan" (read-only).
