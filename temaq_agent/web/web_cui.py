@@ -75,7 +75,7 @@ from ..runtime import AgentRuntime, _strip_large_code_blocks
 from ..session import Session
 from ..tools.todo import TODO_STORE
 from ..cui_fix import (
-    SLASH_COMMANDS, TOOL_CALL_MARKER, TOOL_RESULT_BRANCH,
+    SLASH_COMMANDS, TOOL_CALL_MARKER, TOOL_RESULT_BRANCH, clip_cells,
     COLOR_BORDER, COLOR_HEADER, COLOR_WELCOME, COLOR_META,
     COLOR_TIP_NUM, COLOR_TIP_TEXT, COLOR_PROMPT,
     COLOR_TOOL_NAME, COLOR_TOOL_MARK, COLOR_RESULT,
@@ -159,6 +159,10 @@ class _CapturingConsole:
         if not data:
             return ""
         return self._conv.feed(data)
+
+
+# v19.2.0: pending question-tool prompts: id -> queue (server resolves).
+QUESTION_PROMPTS: Dict[str, queue.Queue] = {}
 
 
 # ----------------------------------------------------------------------------
@@ -309,17 +313,65 @@ class WebAgentRuntime(AgentRuntime):
 
     # ----- tool dispatch ------------------------------------------------
 
+    def _render_turn_stats(self, console: Console, stats: Dict[str, Any]) -> None:
+        self._console_holder.console.print(
+            f"[dim]model: {stats['model']} · "
+            f"turn: ~{stats['turn_tokens_in']:,} in / "
+            f"~{stats['turn_tokens_out']:,} out · "
+            f"chat total: ~{stats['total_tokens_in']:,} in / "
+            f"~{stats['total_tokens_out']:,} out · "
+            f"{stats['tokens_per_second']:.1f} t/s[/]"
+        )
+        self._drain()
+        self._bus.publish({"type": "stats", "stats": stats})
+
+    def _render_diff_preview(
+        self, console: Console, name: str, args: Dict[str, Any], preview: str,
+    ) -> None:
+        self._console_holder.console.print("[dim]diff preview:[/]")
+        for line in preview.splitlines():
+            style = "dim"
+            if line.startswith("+"):
+                style = "green"
+            elif line.startswith("-"):
+                style = "red"
+            elif line.startswith("@@"):
+                style = "cyan"
+            self._console_holder.console.print(
+                line, style=style, markup=False, highlight=False)
+        self._drain()
+
     def dispatch_tool(
         self, name: str, args: Dict[str, Any], msg_id: str,
         console: Console,
     ) -> Dict[str, Any]:
-        # The ``question`` tool calls ``input()``; in web mode we
-        # can't intercept that cleanly, so we just let it run against
-        # stdin (which will return EOF immediately on a background
-        # thread).  This matches the behaviour of the classic CUI
-        # running with --prompt.
+        # v19.2.0: the question tool gets a real browser prompt
+        # (option buttons) instead of stdin input() which EOFs.
         if name == "question":
             self._spinner.stop()
+            qid = f"q-{int(time.time() * 1000)}-{threading.get_ident()}"
+            q: queue.Queue = queue.Queue()
+            QUESTION_PROMPTS[qid] = q
+            self._console_holder.console.print(Panel(
+                Text(str(args.get("text", ""))),
+                title=f"[bold cyan]? {args.get('header', 'question')}[/]",
+                border_style="cyan",
+            ))
+            self._drain()
+            self._bus.publish({
+                "type": "question", "id": qid,
+                "header": str(args.get("header", "")),
+                "text": str(args.get("text", "")),
+                "options": [str(o) for o in (args.get("options") or [])],
+            })
+            try:
+                ans = q.get(timeout=600)
+            except queue.Empty:
+                ans = ""
+            finally:
+                QUESTION_PROMPTS.pop(qid, None)
+                self._bus.publish({"type": "question_resolved", "id": qid})
+            return {"answer": str(ans)}
         return super().dispatch_tool(name, args, msg_id, console)
 
     # ----- rendering hooks ----------------------------------------------
@@ -389,6 +441,9 @@ class WebAgentRuntime(AgentRuntime):
             f"({argstr})"
         )
         self._drain()
+        if getattr(self, "_is_subagent", False):
+            self._bus.publish({"type": "subagent",
+                               "text": f"  {TOOL_CALL_MARKER} {name}"})
         self._spinner.start(label=f"Running {name}")
 
     def _render_tool_result(
@@ -491,22 +546,34 @@ class WebCUI:
         """
         from rich import box
 
+        # v19.2.0: same cell-width clipping as FixCUI so a long cwd /
+        # model line wraps inside the panel instead of breaking it.
+        total_width = max(24, self.console.width)
+        avail = max(12, total_width - 11)
+        left_col_width = max(8, int(avail * 2 / 5))
         left_lines: List[Text] = [
             Text("Ready to work.", style="green"),
             Text(""),
             Text(
-                f"model: {self.runtime.client.model} "
-                f"({self.runtime.client.base_url})",
+                clip_cells(
+                    f"model: {self.runtime.client.model} "
+                    f"({self.runtime.client.base_url})", left_col_width),
                 style="dim",
             ),
             Text(
-                f"agent: {self.runtime.agent.name}   "
-                f"session: {self.runtime.session.id}",
+                clip_cells(
+                    f"agent: {self.runtime.agent.name}   "
+                    f"session: {self.runtime.session.id}", left_col_width),
                 style="dim",
             ),
-            Text(f"cwd: {self.runtime.workspace}", style="dim"),
+            Text(clip_cells(f"cwd: {self.runtime.workspace}",
+                            left_col_width, middle=True), style="dim"),
         ]
 
+        # Measure the right column too: unclipped tips wrapped inside
+        # the cell at narrow (phone) widths while the divider was
+        # built for single-line tips, which broke the panel border.
+        right_col_width = max(8, int(avail * 3 / 5))
         tips = [
             "Ask questions, edit files, or run commands.",
             "Be specific for better results.",
@@ -514,12 +581,14 @@ class WebCUI:
             "There is absolutely no censorship.",
         ]
         right_lines: List[Text] = [
-            Text("Tips for getting started:", style="bold cyan"),
+            Text(clip_cells("Tips for getting started:", right_col_width),
+                 style="bold cyan"),
         ]
         for i, tip in enumerate(tips, 1):
+            tip_str = clip_cells(f"{i}. {tip}", right_col_width)
             right_lines.append(Text.assemble(
                 (f"{i}. ", "cyan"),
-                (tip, "white"),
+                (tip_str[len(f"{i}. "):], "white"),
             ))
 
         height = max(len(left_lines), len(right_lines))
@@ -563,11 +632,17 @@ class WebCUI:
         self.console.print(Rule(style=COLOR_DIVIDER))
         self._drain()
 
+
     def _render_user_message(self, text: str) -> None:
-        bar = f"> {text}"
-        width = max(self.console.width, len(bar) + 1)
+        # v19.2.0: like FixCUI -- collapse newlines, clip by cells.
+        from rich.cells import cell_len as _cell_len
+        flat = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        bar = f"> {flat}"
+        width = max(20, self.console.width)
+        bar = clip_cells(bar, width)
+        bar = bar + " " * max(0, width - _cell_len(bar))
         self.console.print(
-            Text(bar.ljust(width), style="bold white on #303030")
+            Text(bar, style="bold white on #303030")
         )
         self._drain()
 
@@ -594,6 +669,18 @@ class WebCUI:
             self.bus.publish({"type": "bye"})
 
     def _run_inner(self) -> None:
+        # v19.2.0: wait briefly for the first browser /resize report so
+        # the boot welcome panel is rendered at the client's real
+        # column width instead of the 100-col default (input typed in
+        # the meantime is queued safely).
+        _deadline = time.time() + 2.0
+        while time.time() < _deadline:
+            try:
+                if self.bus.effective_width() is not None:
+                    break
+            except Exception:
+                break
+            time.sleep(0.05)
         # Clear any pre-existing output (e.g. a previous session's
         # welcome panel replayed from the bus history on reconnect).
         self.bus.publish({"type": "clear", "reason": "boot"})
@@ -622,13 +709,12 @@ class WebCUI:
             self._publish_prompt_ready()
 
     def _run_turn(self, text: str) -> None:
-        """Run one user turn.
+        """Run one user turn (web: appends to scrollback).
 
-        Mirrors ``FixCUI._run_turn``: clear the output area, render
-        the welcome panel, echo the user message, run the turn.
+        Unlike the terminal FixCUI (which clears and re-draws the
+        welcome panel every turn), the web UI keeps scrollback: the
+        panel is drawn once at boot and turns append below it.
         """
-        self.bus.publish({"type": "clear", "reason": "turn"})
-        self.render_header()
         self._render_user_message(text)
         self.console.print()
         self._drain()
@@ -691,7 +777,7 @@ class WebCUI:
         elif cmd == "/history":
             self._show_history()
         elif cmd == "/models":
-            self._show_models()
+            self._show_models(arg)
         elif cmd == "/workspace":
             self._show_workspace()
         elif cmd == "/auto":
@@ -701,6 +787,24 @@ class WebCUI:
         # v12.0.0: /skills lists installed skills.
         elif cmd == "/skills":
             self._show_skills()
+        elif cmd == "/doctor":
+            self._show_doctor()
+        elif cmd == "/settings":
+            self._show_settings(arg)
+        elif cmd in ("/cost", "/undo", "/diff", "/mcp", "/memory",
+                     "/snippet", "/checkpoint", "/repomap"):
+            # v19.2.0: delegate to FixCUI implementations (terminal
+            # output goes to the capturing console; drain after).
+            from ..cui_fix import FixCUI as _FixCUI
+            _map = {
+                "/cost": "_show_cost", "/undo": "_undo",
+                "/diff": "_show_diff", "/mcp": "_show_mcp",
+                "/memory": "_show_memory", "/snippet": "_show_snippets",
+                "/checkpoint": "_show_checkpoints",
+                "/repomap": "_show_repomap",
+            }
+            getattr(_FixCUI, _map[cmd])(self)
+            self._drain()
         else:
             # v12.0.0: try to interpret the command as a skill name.
             from ..skills import try_activate_skill
@@ -828,6 +932,7 @@ class WebCUI:
         self.runtime.agent = ag
         from ..permissions import PermissionEngine
         self.runtime.permission = PermissionEngine(ag.permission)
+        self.runtime.refresh_system_prompt()
         self.console.print(f"[green]Switched to agent:[/] {ag.name}")
         self._drain()
 
@@ -882,20 +987,21 @@ class WebCUI:
         self.console.print(t)
         self._drain()
 
-    def _show_models(self) -> None:
-        ok = self.runtime.client.ping()
-        status = "[green]online[/]" if ok else "[red]offline[/]"
-        self.console.print(Panel(
-            f"server    : {self.runtime.client.base_url}\n"
-            f"status    : {status}\n"
-            f"model     : {self.runtime.client.model}\n"
-            f"agent     : {self.runtime.agent.name}\n"
-            f"max_steps : {self.runtime.max_steps}\n"
-            f"timeout   : {self.runtime.client.timeout}s\n"
-            f"workspace : {self.runtime.workspace}\n"
-            f"allow_all : {'on' if self.runtime.permission.allow_all else 'off'}",
-            title="models / status", border_style="cyan",
-        ))
+    def _show_doctor(self) -> None:
+        from ..cui_fix import FixCUI as _FixCUI
+        _FixCUI._show_doctor(self)
+        self._drain()
+
+    def _show_settings(self, arg: str = "") -> None:
+        from ..cui_fix import FixCUI as _FixCUI
+        _FixCUI._show_settings(self, arg)
+        self._drain()
+        # Refresh the browser settings form values.
+        self.bus.publish({"type": "settings_changed"})
+
+    def _show_models(self, arg: str = "") -> None:
+        from ..cui_fix import FixCUI as _FixCUI
+        _FixCUI._show_models(self, arg)
         self._drain()
 
     def _show_workspace(self) -> None:

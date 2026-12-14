@@ -43,6 +43,15 @@ PASS = 0
 FAIL = 0
 
 
+def _TemporaryDirectory():
+    # v19.2.0: ignore_cleanup_errors (3.10+) so a still-open handle on
+    # Windows (antivirus/indexer) cannot crash the suite during cleanup.
+    try:
+        return tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    except TypeError:
+        return tempfile.TemporaryDirectory()
+
+
 def check(name, ok, detail=""):
     global PASS, FAIL
     if ok:
@@ -64,7 +73,7 @@ for c in ["ls -la", "python3 --version", "git status"]:
     ok, _ = sandbox.check_command(c)
     check(f"safe allowed: {c!r}", ok)
 
-with tempfile.TemporaryDirectory() as tmp:
+with _TemporaryDirectory() as tmp:
     ws = Path(tmp) / "workspace"
     ws.mkdir()
     ok, why = sandbox.check_path("/etc/passwd", ws)
@@ -165,9 +174,10 @@ check("BUILD prompt mentions CODE OUTPUT",
       "CODE OUTPUT" in BUILD_AGENT_PROMPT)
 check("BUILD prompt says use write tool for code",
       "call write" in BUILD_AGENT_PROMPT.lower() or "write tool" in BUILD_AGENT_PROMPT.lower()
-      or "write(" in BUILD_AGENT_PROMPT.lower() or "use the `write`" in BUILD_AGENT_PROMPT.lower())
+      or "write(" in BUILD_AGENT_PROMPT.lower() or "use the `write`" in BUILD_AGENT_PROMPT.lower()
+      or "use `write`" in BUILD_AGENT_PROMPT.lower())
 check("BUILD prompt says don't paste code",
-      "do not paste" in BUILD_AGENT_PROMPT.lower() or "do not" in BUILD_AGENT_PROMPT.lower())
+      "don't paste" in BUILD_AGENT_PROMPT.lower())
 check("BUILD prompt mentions HTML rule",
       "HTML" in BUILD_AGENT_PROMPT and "Tailwind" in BUILD_AGENT_PROMPT)
 check("BUILD prompt mentions Alpine",
@@ -203,7 +213,7 @@ except Exception as exc:
 print("\n=== 8. Tools ===")
 from temaq_agent.tools import ToolContext
 
-with tempfile.TemporaryDirectory() as tmp:
+with _TemporaryDirectory() as tmp:
     workdir = Path(tmp) / "workspace"
     workdir.mkdir()
     (workdir / "main.py").write_text("print('hello')\n")
@@ -230,13 +240,17 @@ with tempfile.TemporaryDirectory() as tmp:
     check("bash rm -rf / blocked", "error" in r and "sandbox" in r["error"])
     r = reg["glob"].execute({"pattern": "**/*.py"}, ctx)
     check("glob *.py finds 3 files", r.get("count") == 3, r)
+    # v19.2.0: restore cwd BEFORE the TemporaryDirectory cleanup --
+    # on Windows the process cwd inside the temp dir makes rmdir fail
+    # with PermissionError (WinError 32).
+    os.chdir(PROJECT_ROOT)
 
 
 # -----------------------------------------------------------------------
 # 9. Permission menu
 # -----------------------------------------------------------------------
 print("\n=== 9. Permission menu ===")
-with tempfile.TemporaryDirectory() as tmp:
+with _TemporaryDirectory() as tmp:
     workdir = Path(tmp) / "workspace"
     workdir.mkdir()
     temaq_config.TEMAQ_HOME = Path(tmp) / ".temaq"
@@ -258,13 +272,23 @@ with tempfile.TemporaryDirectory() as tmp:
     from temaq_agent.permissions import PermissionEngine
     for choice, expected in [
         ("1", "once"), ("2", "always"), ("3", "allow_all"),
-        ("4", "reject"), ("r", "reject"), ("", "reject"),
+        ("4", "reject"), ("", "reject"),
     ]:
         rt.permission = PermissionEngine({})
         rt._prompt_fn = lambda p, c=choice: c
         result = rt.ask_user("bash", "ls -la")
         check(f"menu choice {choice!r} -> {expected}",
               result == expected, f"got {result}")
+    # v10.2.0: non-1-4 input redirects to a new prompt (not "reject").
+    from temaq_agent.runtime import PermissionRedirect
+    rt.permission = PermissionEngine({})
+    rt._prompt_fn = lambda p: "r"
+    try:
+        rt.ask_user("bash", "ls -la")
+        check("menu choice 'r' -> PermissionRedirect", False, "no exception")
+    except PermissionRedirect as exc:
+        check("menu choice 'r' -> PermissionRedirect",
+              exc.new_prompt == "r", repr(exc.new_prompt))
 
 
 # -----------------------------------------------------------------------
@@ -282,7 +306,7 @@ if proc.poll() is not None:
     sys.exit(1)
 
 try:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TemporaryDirectory() as tmp:
         workdir = Path(tmp) / "workspace"
         workdir.mkdir()
         (workdir / "main.py").write_text("print('hello')\n")
@@ -333,7 +357,8 @@ try:
             1 for m in sess.messages
             if m.get("role") == "tool"
             and ("sandbox" in m.get("content", "") or "outside workspace" in m.get("content", ""))
-            and ("rm -rf" in m.get("content", "") or "/etc" in m.get("content", ""))
+            and ("rm -rf" in m.get("content", "") or "/etc" in m.get("content", "")
+                 or "\\etc" in m.get("content", ""))
         )
         check(f"sandbox blocks ({blocks} expected)", blocks >= 2, f"got {blocks}")
 
@@ -359,6 +384,13 @@ try:
 
         saved = Session.load(sess.id)
         check("session persisted", saved is not None)
+        # Stop the mock server BEFORE the temp dir cleanup (Windows
+        # file locking); the outer finally terminates again (no-op).
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except Exception:
+            pass
 finally:
     proc.terminate()
     proc.wait(timeout=5)
@@ -373,7 +405,8 @@ out = subprocess.run(
     capture_output=True, text=True, cwd=str(PROJECT_ROOT),
 )
 check("--version exits 0", out.returncode == 0, out.stderr)
-check("--version prints version", "11.1.1" in out.stdout, out.stdout)
+from temaq_agent import __version__ as _ver
+check("--version prints version", _ver in out.stdout, out.stdout)
 
 out = subprocess.run(
     [sys.executable, str(PROJECT_ROOT / "temaq_agent.py"), "--help"],
@@ -385,4 +418,5 @@ check("--help lists --workspace", "--workspace" in out.stdout)
 
 
 print(f"\n=== Summary: {PASS} passed, {FAIL} failed ===")
-sys.exit(0 if FAIL == 0 else 1)
+if __name__ == "__main__":
+    sys.exit(0 if FAIL == 0 else 1)

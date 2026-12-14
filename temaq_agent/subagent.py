@@ -92,6 +92,20 @@ def run_subagent(
             runtime_cls = FixAgentRuntime
         else:
             runtime_cls = type(parent_runtime)
+        _kw: dict = {}
+        # v19.2.0: WebAgentRuntime needs bus/console_holder -- without
+        # them constructing the child raised TypeError in --server mode.
+        if hasattr(parent_runtime, "_bus"):
+            _kw["bus"] = parent_runtime._bus
+        if hasattr(parent_runtime, "_console_holder"):
+            _kw["console_holder"] = parent_runtime._console_holder
+        # Only pass kwargs the class accepts (plain AgentRuntime would
+        # reject bus/console_holder).
+        import inspect as _inspect
+        _params = _inspect.signature(runtime_cls.__init__).parameters
+        _kw = {k: v for k, v in _kw.items() if k in _params or
+               any(p.kind == _inspect.Parameter.VAR_KEYWORD
+                   for p in _params.values())}
         runtime = runtime_cls(
             agent=ag,
             client=parent_runtime.client,
@@ -102,10 +116,13 @@ def run_subagent(
             auto_mode=parent_runtime.auto_mode,
             max_steps=ag.max_steps,
             prompt_fn=parent_runtime._prompt_fn,
-            # v16.0.0: propagate the probe logger so --probe also
-            # captures LLM calls made by subagents.
             probe_logger=getattr(parent_runtime, "probe_logger", None),
+            language=getattr(parent_runtime, "language", "auto"),
+            enable_pdf_input=bool(getattr(parent_runtime, "enable_pdf_input", False)),
+            enable_image_input=bool(getattr(parent_runtime, "enable_image_input", False)),
+            **_kw,
         )
+        runtime._is_subagent = True
 
         # v11.1.1: previously computed rule_width here and passed it
         # to Rule(width=...).  rich's Rule does NOT accept a width
@@ -120,6 +137,10 @@ def run_subagent(
             f"[bold magenta]subagent {name}[/]  {description}",
             style="magenta",
         ))
+        _bus = getattr(parent_runtime, "_bus", None)
+        if _bus is not None:
+            _bus.publish({"type": "subagent",
+                          "text": f"subagent {name}: {description}"})
 
         # Run the subagent's turn.  If the runtime is a
         # FixAgentRuntime, its own spinner will animate during LLM
@@ -129,6 +150,9 @@ def run_subagent(
         # Closing rule (auto-expands to console width).
         # v11.1.1: drop the width= argument (Rule doesn't accept it).
         console.print(Rule(style="magenta"))
+        if _bus is not None:
+            _bus.publish({"type": "subagent",
+                          "text": f"subagent {name} done"})
     finally:
         # Resume the parent spinner with its prior label so the
         # parent's "Running task..." indicator continues seamlessly.

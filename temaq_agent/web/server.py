@@ -179,6 +179,35 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         if path == "/state":
             self._send_json(200, self.server_state.snapshot())
             return
+        if path == "/settings":
+            self._send_json(200, self.server_state.settings_public())
+            return
+        if path == "/skills":
+            from ..skills import discover_skills
+            ws = self.server_state.cui.runtime.workspace
+            try:
+                found = discover_skills(ws)
+            except Exception:
+                found = {}
+            self._send_json(200, {"skills": [
+                {"cmd": "/" + i.name, "desc": i.description or "skill"}
+                for i in found.values()]})
+            return
+        if path == "/sessions":
+            from ..session import Session as _Session
+            rows = _Session.list_all()
+            self._send_json(200, {"sessions": rows,
+                                  "current": self.server_state.cui.runtime.session.id})
+            return
+        if path == "/models":
+            self._send_json(200, self.server_state.models_public())
+            return
+        if path == "/files":
+            self._send_json(200, self.server_state.list_files())
+            return
+        if path == "/file":
+            self._handle_file(url)
+            return
         # Favicon etc.
         if path == "/favicon.ico":
             self.send_response(204)
@@ -232,6 +261,72 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"applied": client_id is not None,
                                   "width": self.server_state.effective_width()})
             return
+        if path == "/settings":
+            body = self._read_json_body()
+            if not body or "updates" not in body:
+                self._send_json(400, {"error": "missing updates"})
+                return
+            try:
+                from ..settings_store import (
+                    AppSettings, apply_to_runtime, save_updates, RESTART_KEYS,
+                )
+                _cp = getattr(self.server_state.cui.runtime, "_config_path", None)
+                from pathlib import Path as _P
+                _explicit = _P(_cp) if _cp else None
+                coerced = save_updates(dict(body["updates"] or {}),
+                                       explicit_path=_explicit)
+                settings = AppSettings.load(_explicit)
+                apply_to_runtime(self.server_state.cui.runtime, settings)
+                restart = sorted(set(coerced) & RESTART_KEYS)
+                self._send_json(200, {
+                    "settings": self.server_state.settings_public(),
+                    "applied": coerced,
+                    "restart_required": restart,
+                })
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+        if path == "/resume":
+            body = self._read_json_body()
+            if not body or not body.get("id"):
+                self._send_json(400, {"error": "missing id"})
+                return
+            self.server_state.cui.submit_input(f"/resume {body['id']}")
+            self._send_no_content()
+            return
+        if path == "/models":
+            body = self._read_json_body()
+            if not body or not (body.get("model") or body.get("index") is not None):
+                self._send_json(400, {"error": "missing model/index"})
+                return
+            try:
+                from ..settings_store import save_updates, switch_model
+                arg = body.get("model") or str(body.get("index"))
+                switch_model(self.server_state.cui.runtime.client, str(arg))
+                try:
+                    from pathlib import Path as _P2
+                    _cp2 = getattr(self.server_state.cui.runtime, "_config_path", None)
+                    save_updates({"llm.model": self.server_state.cui.runtime.client.model},
+                                 explicit_path=_P2(_cp2) if _cp2 else None)
+                except Exception:
+                    pass
+                self._send_json(200, self.server_state.models_public())
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+        if path == "/question":
+            body = self._read_json_body()
+            if not body or "id" not in body:
+                self._send_json(400, {"error": "missing id"})
+                return
+            from .web_cui import QUESTION_PROMPTS
+            q = QUESTION_PROMPTS.get(str(body["id"]))
+            if q is None:
+                self._send_json(404, {"error": "no such question prompt"})
+                return
+            q.put(str(body.get("answer", "")))
+            self._send_no_content()
+            return
         if path == "/stop":
             # v7.0.0: browser-side "stop" button.  Calls the LLM
             # client's interrupt() so the streaming loop aborts at
@@ -268,6 +363,45 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self._handle_upload()
             return
         self.send_error(404, "not found")
+
+    def _handle_file(self, url) -> None:
+        qs = parse_qs(url.query)
+        rel = (qs.get("path") or [""])[0]
+        if not rel:
+            self._send_json(400, {"error": "missing path"})
+            return
+        ws = self.server_state.cui.runtime.workspace
+        from .. import sandbox as _sandbox
+        ok, why = _sandbox.check_path(rel, ws)
+        if not ok:
+            self._send_json(403, {"error": why})
+            return
+        from pathlib import Path as _Path
+        p = _Path(ws) / rel
+        if not p.is_file():
+            self._send_json(404, {"error": "not found"})
+            return
+        suffix = p.suffix.lower()
+        mimes = {".png": "image/png", ".jpg": "image/jpeg",
+                 ".jpeg": "image/jpeg", ".gif": "image/gif",
+                 ".webp": "image/webp", ".bmp": "image/bmp"}
+        if suffix in mimes:
+            data = p.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", mimes[suffix])
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except Exception as exc:
+            self._send_json(500, {"error": str(exc)})
+            return
+        trunc = len(text) > 200_000
+        self._send_json(200, {"path": rel, "content": text[:200_000],
+                              "truncated": trunc})
 
     def _handle_upload(self) -> None:
         """v19.0.0: handle a multipart/form-data file upload from the
@@ -469,13 +603,77 @@ class WebServerState:
         return eff if eff is not None else self.holder.width
 
     def snapshot(self) -> Dict[str, Any]:
+        from ..config import SESSION_STATS
+        rt = self.cui.runtime
         return {
             "busy": self.cui._exited.is_set() is False,
             "client_count": self.bus.client_count(),
             "char_width": self.effective_width(),
             "host": self.host,
             "port": self.port,
+            "model": rt.client.model,
+            "base_url": rt.client.base_url,
+            "agent": rt.agent.name,
+            "language": getattr(rt, "language", "auto"),
+            "workspace": str(rt.workspace),
+            "session_id": rt.session.id,
+            "enable_pdf_input": bool(getattr(rt, "enable_pdf_input", False)),
+            "enable_image_input": bool(getattr(rt, "enable_image_input", False)),
+            "stats": {
+                "llm_calls": SESSION_STATS.get("llm_calls", 0),
+                "tool_calls": SESSION_STATS.get("tool_calls", 0),
+                "tokens_in": SESSION_STATS.get("tokens_in", 0),
+                "tokens_out": SESSION_STATS.get("tokens_out", 0),
+                "last_turn_tokens_in": SESSION_STATS.get("last_turn_tokens_in", 0),
+                "last_turn_tokens_out": SESSION_STATS.get("last_turn_tokens_out", 0),
+                "last_turn_tps": SESSION_STATS.get("last_turn_tps", 0.0),
+                "last_turn_model": SESSION_STATS.get("last_turn_model", ""),
+            },
         }
+
+    def settings_public(self) -> Dict[str, Any]:
+        from pathlib import Path
+        from ..settings_store import AppSettings
+        rt = self.cui.runtime
+        _cp = getattr(rt, "_config_path", None)
+        s = AppSettings.load(Path(_cp) if _cp else None)
+        # Live runtime values win over the file for display.
+        s.language = getattr(rt, "language", s.language)
+        s.enable_pdf_input = bool(getattr(rt, "enable_pdf_input", s.enable_pdf_input))
+        s.enable_image_input = bool(getattr(rt, "enable_image_input", s.enable_image_input))
+        s.workspace = str(rt.workspace)
+        s.llm_model = rt.client.model
+        s.llm_url = rt.client.base_url
+        return s.to_public_dict()
+
+    def models_public(self) -> Dict[str, Any]:
+        from ..settings_store import endpoint_rows
+        rt = self.cui.runtime
+        models: list = []
+        try:
+            models = rt.client.list_models()  # type: ignore[attr-defined]
+        except Exception:
+            pass
+        return {"endpoints": endpoint_rows(rt.client),
+                "server_models": models,
+                "online": bool(rt.client.ping())}
+
+    def list_files(self) -> Dict[str, Any]:
+        from pathlib import Path
+        ws = self.cui.runtime.workspace
+        skip = {".git", "__pycache__", ".temaq", "node_modules"}
+        out = []
+        try:
+            for p in sorted(Path(ws).rglob("*")):
+                if any(part in skip for part in p.relative_to(ws).parts):
+                    continue
+                if p.is_file():
+                    out.append(str(p.relative_to(ws)).replace("\\", "/"))
+                if len(out) >= 500:
+                    break
+        except Exception:
+            pass
+        return {"files": out, "workspace": str(ws)}
 
 
 # ----------------------------------------------------------------------------

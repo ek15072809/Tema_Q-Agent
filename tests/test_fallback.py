@@ -87,4 +87,5 @@ with tempfile.TemporaryDirectory() as tmp:
 
 cui_module._HAS_PROMPT_TOOLKIT = True
 print("\n=== ALL FALLBACK TESTS PASSED ===")
-sys.exit(0 if FAIL == 0 else 1)
+if __name__ == "__main__":
+    sys.exit(0 if FAIL == 0 else 1)

@@ -25,8 +25,9 @@ print(f"Using port {PORT}")
 
 # Start the server in-process (in a thread) so we can debug easily.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ["TEMAQ_WORKSPACE"] = "/tmp/temaq_smoke_ws"
-os.makedirs("/tmp/temaq_smoke_ws", exist_ok=True)
+import tempfile as _tempfile
+_WS = _tempfile.mkdtemp(prefix="temaq_smoke_ws_")
+os.environ["TEMAQ_WORKSPACE"] = _WS
 
 from temaq_agent.web.broadcast import BroadcastBus
 from temaq_agent.web.web_cui import WebCUI, WebAgentRuntime, _CapturingConsole
@@ -40,7 +41,7 @@ from temaq_agent.tools import default_tools
 from pathlib import Path
 
 # Build a minimal runtime manually.
-workspace = Path("/tmp/temaq_smoke_ws")
+workspace = Path(_WS)
 agents = builtin_agents()
 agent = agents["build"]
 client = LlamaCppClient(DEFAULT_LLAMA_URL, DEFAULT_MODEL, timeout=DEFAULT_LLM_TIMEOUT)
@@ -96,8 +97,9 @@ status, body = http_get("/")
 assert status == 200, f"GET / -> {status}"
 assert "<!DOCTYPE html>" in body, "GET / did not return HTML"
 assert "Tema_Q-Agent" in body, "GET / page missing app name"
-assert "v6.0.0" in body, "GET / page missing version 6.0.0"
-print("[PASS] GET / returns HTML with version 6.0.0")
+from temaq_agent import __version__ as _ver
+assert _ver in body, f"GET / page missing version {_ver}"
+print(f"[PASS] GET / returns HTML with version {_ver}")
 print(f"       page length = {len(body)} bytes")
 
 # 2. GET /state -- the JSON snapshot.

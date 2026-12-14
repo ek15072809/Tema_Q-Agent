@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-19.1.0-informational.svg)](temaq_agent/__init__.py)
+[![Version](https://img.shields.io/badge/version-19.2.0-informational.svg)](temaq_agent/__init__.py)
 
 Tema_Q-Agent is a terminal-based coding agent that talks to a **local, OpenAI-compatible `llama.cpp` server** instead of a cloud API. It ships with a file-editing/shell tool loop, a permission engine, session persistence, MCP client support, hooks, checkpoints/undo, persistent memory, an optional Playwright-driven browser tool, and an opt-in RAG-backed security mode.
 
@@ -38,7 +38,7 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 
 - **Local-first** — talks to any `llama.cpp` server (or compatible endpoint) over a minimal OpenAI-style client; no external API keys required. The client backend (`llama_cpp`, `ollama`, `openai_compat`, `vllm`, `google_ai`) is configurable.
 - **LLM fallback chain** — `llm:` in `config.yaml` accepts either a single endpoint or a list of endpoints (or a primary plus an `endpoints:` sub-list); if the active endpoint errors, the runtime automatically switches to the next one in order (a console notice is printed). Rate-limit waits are handled by the client's own limiter and never trigger a fallback. Each endpoint can set its own `api_key` (for `openai_compat` / `google_ai`) and `rate_limit_per_minute` (client-side throttling, e.g. for Google AI Studio's free tier).
-- **Automatic response-language matching** — the dominant script (Japanese / Korean / Chinese / English) of each user message is detected, and the model is instructed to answer in that language (code, file paths, and command names stay in English) without any configuration.
+- **Model-judged response language** — the model decides the output language itself: a named target in the request (e.g. "translate into English") wins, otherwise it replies in the language of the user's message (code, file paths, and command names stay in English). The runtime does not guess a language from the prompt.
 - **Malformed tool-call recovery** — if the model returns empty output or only malformed/unparseable tool calls (e.g. leaked function-call syntax from another framework), the runtime injects a correction message and retries automatically instead of failing the turn.
 - **Two primary agents** — `build` (default, makes changes) and `plan` (read-only planning/analysis).
 - **Rich tool set** — `read`, `write`, `edit`, `multiedit`, `patch`, `bash`, `glob`, `grep`, `symbol`, `list`, `todo`, `question`, `webfetch`, `webgrep`, `websearch`, `git`, `memory`, `snippet`, and `task` (sub-agent dispatch), plus any tools exposed by connected MCP servers.
@@ -51,7 +51,7 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 - **MCP client** — connect to external [Model Context Protocol](https://modelcontextprotocol.io/) servers (stdio or SSE/HTTP transport) configured in `config.yaml`; their tools become available to the agent alongside the built-in ones.
 - **Hooks** — run arbitrary shell commands at `pre_tool` / `post_tool` / `pre_llm` / `post_llm` lifecycle points, with event details (tool name, args, file path, session id, etc.) passed in as environment variables. A non-zero exit from a `pre_tool` or `pre_llm` hook blocks the call.
 - **Checkpoints & `/undo`** — before any tool call that could modify workspace files, affected files are snapshotted to `~/.temaq/checkpoints/`; `/undo` restores the most recent checkpoint (including deleting files that were newly created).
-- **Auto-compaction & session stats** — older turns are summarized once estimated context usage crosses a configurable budget, and a running count of LLM calls, tool calls, and estimated input/output tokens is available via `/cost` (and an optional footer in the terminal UI).
+- **Auto-compaction & session stats** — older turns are summarized once estimated context usage crosses a configurable budget, and a running count of LLM calls, tool calls, and estimated input/output tokens is available via `/cost` (and an optional footer in the terminal UI). At the end of every turn a one-line summary shows the model, that turn's tokens, the chat totals, and generation speed (t/s).
 - **Repo map** — a compact, on-demand file + top-level-symbol tree of the workspace that the agent can consult to navigate a codebase without grepping everything first.
 - **`temaq init`** — writes a fully commented starter `~/.temaq/config.yaml`, so configuration doesn't require hand-editing YAML from scratch.
 - **Permission engine** — every tool call is checked against a three-state (`allow`/`ask`/`deny`) policy with glob-pattern support, so destructive actions require explicit approval.
@@ -65,6 +65,15 @@ Tema_Q-Agent runs entirely against a local model served by `llama.cpp`'s OpenAI-
 - **Bundled sample templates** — the `read`/`edit`/`list` tools can browse and copy from a set of read-only starter HTML templates under `sample/` without ever mutating the originals.
 - **Project rules** — drop an `AGENTS.md` into your workspace (or `~/.temaq/AGENTS.md` globally) to give the agent persistent project-specific instructions.
 - **Skills** — Claude-compatible skills stored in a `skill/` directory. Each skill is a folder with a `SKILL.md` (YAML frontmatter + Markdown body). Skills auto-invoke when the model decides a task matches a skill's description, or can be activated explicitly with `/<skill_name>`. Skills not found locally are fetched automatically from the `Tema_Q-Agent-skill` repo `https://github.com/ek15072809/Tema_Q-Agent-skill`.
+- **Settings pages (CLI + Web)** — `/settings` in the terminal and a settings drawer in the web UI edit the same `~/.temaq/config.yaml` (language, PDF/image input, token footer, steps, model, …) without needing flags; live-safe values apply immediately, launch-time values apply on restart.
+- **Language setting** — `language: auto|ja|en` (or `--language`) sets the preferred response language passed to the model; the model still makes the final decision, and an explicit request in the message (such as a translation target) wins.
+- **Gated image/PDF attachments** — `read` extracts PDF text and loads images for vision models, but only when enabled in settings (`enable_pdf_input` default on, `enable_image_input` default off); disabled attachments are refused by the tool and never mentioned in the system prompt, so non-vision models don't waste context.
+- **`envinfo` tool** — OS/shell/Python/cwd facts are available on demand via the `envinfo` tool instead of being sent in every prompt.
+- **Diff previews** — `write`/`edit`/`multiedit`/`patch` show a unified diff before executing.
+- **`temaq doctor` / `/doctor`** — one-shot checks for Python, dependencies, config, workspace writability, the sensitive-workspace guard, and LLM reachability.
+- **Sensitive-workspace guard** — launching with the home directory itself, `Downloads`, `Desktop`, `Documents`, etc. as the workspace is refused unless `--allow-sensitive-workspace` is passed.
+- **Fallback notice once per prompt** — `[llm fallback]` is shown only on the first LLM call of a user prompt; within the turn the runtime sticks to the working fallback endpoint.
+- **Web UI = CLI look** — `--server` reproduces the default FixCUI layout (welcome panel, rule + `>` prompt, `#303030` user bar, spinner glyphs/verbs, tool markers), with multiline input + history, sessions/files/settings drawers, permission diff previews, a browser `question` prompt, subagent progress, and a constant cost/model line. The welcome panel is drawn once at boot and turns append below it. LAN access is unauthenticated — only use it on trusted networks. See [screenshots](docs/screenshots/web-ui-desktop.png).
 
 ## Architecture
 
@@ -92,6 +101,9 @@ Tema_Q-Agent/
 │   ├── rules.py               # AGENTS.md project-rule loader
 │   ├── skills.py              # Claude-compatible skill discovery / fetch
 │   ├── thinking.py            # strips model-emitted reasoning from visible output
+│   ├── settings_store.py      # /settings + web settings page (load/validate/save)
+│   ├── doctor.py              # `temaq doctor` diagnostics
+│   ├── diff_preview.py        # unified-diff previews for mutating tools
 │   ├── mcp_client.py          # MCP client (stdio / sse / http transports)
 │   ├── hooks.py               # pre/post tool & LLM shell-command hooks
 │   ├── checkpoint.py          # file snapshotting for /undo
@@ -106,6 +118,7 @@ Tema_Q-Agent/
 │   │   ├── git.py                # sandboxed git operations
 │   │   ├── memory.py             # persistent cross-session memory
 │   │   ├── snippet.py            # reusable snippet library
+│   │   ├── envinfo.py            # on-demand OS/shell/Python facts
 │   │   ├── browser.py            # Playwright browser tool (--browser)
 │   │   └── security_search.py    # security RAG search (--security)
 │   └── web/                    # HTTP server + browser-based CUI for --server mode
@@ -138,6 +151,7 @@ pip install "temaq-agent[browser]"  # Playwright-driven browser tool
 pip install "temaq-agent[yaml]"     # ~/.temaq/config.yaml support
 pip install "temaq-agent[tokens]"   # tiktoken-based token counting
 pip install "temaq-agent[excel]"    # openpyxl-based native .xlsx/.xlsm reading in the `read` tool
+pip install "temaq-agent[pdf]"      # pypdf-based PDF text extraction in the `read` tool
 ```
 
 If you plan to use `--browser`, also download Chromium once:
@@ -176,10 +190,11 @@ pip install -e ".[all]"
    ./llama-server -m /path/to/your-model.gguf --host 127.0.0.1 --port 8080
    ```
 
-2. (Optional) Write a starter config file:
+2. (Optional) Write a starter config file, then check your setup:
 
    ```bash
    temaq init
+   temaq doctor   # Python/deps/config/workspace/LLM-server checks (exit 1 on FAIL)
    ```
 
 3. Launch the agent from your project directory:
@@ -252,6 +267,10 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--host HOST` | Bind address for `--server` mode (default: `0.0.0.0`) |
 | `--port PORT` | TCP port for `--server` mode (default: `8765`) |
 | `--probe` | Log the full conversation (system prompt, user/assistant turns, tool calls and results) as one JSONL line per session, in the SFT schema used by OpenAI / Axolotl / LLaMA-Factory, for building distillation datasets. Written to `~/.temaq/probe.jsonl` when pip-installed, or `probe.jsonl` next to `agent.py` when running from a cloned repo. |
+| `--language {auto,ja,en}` | Preferred response language (`auto` = no preference, the default; the model decides per message) |
+| `--enable-images` / `--disable-images` | Enable/disable image input for the `read` tool (default from config; initially off) |
+| `--enable-pdf` / `--disable-pdf` | Enable/disable PDF text extraction in the `read` tool (default from config; initially on) |
+| `--allow-sensitive-workspace` | Allow launching with a sensitive directory (home itself, Downloads, Desktop, Documents, …) as the workspace. Without it, such directories are refused |
 | `--nomemory` | Disable the persistent `memory` tool |
 | `--v9.0.0` | Disable MCP, hooks, checkpoints, the config file, and the added tools (`multiedit`, `git`, `symbol`, `memory`, `snippet`), reproducing the earlier fixed tool set |
 | `--no-mcp` | Don't start any configured MCP servers |
@@ -260,6 +279,7 @@ usage: Tema_Q-Agent [-h] [--agent {build,plan}] [--model MODEL] [--url URL]
 | `--config PATH` | Path to a config file (default: `~/.temaq/config.yaml`) |
 | `--version` | Print the version and exit |
 | `init` | Write a starter `config.yaml` to `~/.temaq/` and exit (`--force` to overwrite) |
+| `doctor` | Run diagnostics (Python, deps, config, workspace, sensitive-workspace guard, LLM reachability) and exit non-zero on FAIL |
 
 Configuration can also be supplied via environment variables, including `LLAMA_CPP_URL`, `TEMAQ_MODEL`, `TEMAQ_LLM_TIMEOUT`, `TEMAQ_HOME`, `TEMAQ_WORKSPACE`, `TEMAQ_MAX_STEPS`, `TEMAQ_AUTOMODE`, per-tool per-turn call budgets (`TEMAQ_MAX_WEBFETCH_PER_TURN`, `TEMAQ_MAX_WEBSEARCH_PER_TURN`, `TEMAQ_MAX_WEBGREP_PER_TURN`, `TEMAQ_MAX_READ_PER_TURN`, `TEMAQ_MAX_BASH_PER_TURN`), `TEMAQ_MAX_CONSECUTIVE_BASH` (max consecutive `bash` calls before the next one is blocked), `TEMAQ_MAX_TOOL_TIMEOUT` (hard per-call wall-clock cap in seconds for `bash`/`read`), `TEMAQ_SECURITY_MD` (override path to the `--security` knowledge-base file), and `TEMAQ_BROWSER_HEADLESS` (set to `0` to show the `--browser` Chromium window instead of running headless).
 
@@ -275,6 +295,7 @@ Running `temaq init` writes a commented starter file to `~/.temaq/config.yaml` (
 - `hooks:` — `pre_tool` / `post_tool` / `pre_llm` / `post_llm` shell commands
 - `context_budget`, `context_keep_recent`, `show_token_footer` — auto-compaction and token-footer behavior
 - `enable_checkpoints`, `max_checkpoints` — checkpoint/undo behavior
+- `language` (`auto`/`ja`/`en`), `enable_pdf_input`, `enable_image_input`, `allow_sensitive_workspace` — also editable from the CLI `/settings` command and the web settings page. Changes to workspace/host/port/llm-url/agent apply on the next launch; language/attachments/footer/steps apply immediately
 
 Unknown keys are kept but ignored, so the schema is forward-compatible.
 
@@ -294,7 +315,7 @@ Unknown keys are kept but ignored, so the schema is forward-compatible.
 | `/save` | Force-save the current session |
 | `/export` | Export the current session to markdown |
 | `/history` | Show this session's conversation history |
-| `/models` | Show configured model + server status |
+| `/models` | List endpoints/models; `/models <index\|model-id>` switches and saves the model |
 | `/workspace` | Show / open the workspace directory |
 | `/auto` | Toggle auto-approve-all mode on/off |
 | `/about` | Print version & config |
@@ -307,6 +328,8 @@ Unknown keys are kept but ignored, so the schema is forward-compatible.
 | `/checkpoint` | Show recent checkpoint history |
 | `/repomap` | Print a compact repo map (file + symbol tree) |
 | `/skills` | List installed skills ; type `/<skill_name>` to use one |
+| `/doctor` | Run the same diagnostics as `temaq doctor` |
+| `/settings` | Show settings, or change one with `/settings <key> <value>` (persisted to config.yaml) |
 
 ## Skills
 
@@ -402,7 +425,7 @@ pip install pytest
 pytest tests/
 ```
 
-`tests/mock_llama_server.py` provides a lightweight mock of the llama.cpp OpenAI-compatible endpoint for running tests without a real model server.
+`tests/mock_llama_server.py` provides a lightweight mock of the llama.cpp OpenAI-compatible endpoint for running tests without a real model server. `python scripts/smoke_e2e.py` and `python scripts/smoke_web.py` are additional end-to-end smokes, and `python scripts/take_screenshots.py` regenerates the UI screenshots under `docs/screenshots/` (web CLI-parity check).
 
 ## Contributing
 
@@ -418,7 +441,7 @@ If you use Tema_Q-Agent in your research or projects, please cite it as:
   title   = {Tema_Q-Agent: Agent for Avant-Garde searching, writing, coding and so on},
   year    = {2026},
   url     = {https://github.com/ek15072809/Tema_Q-Agent},
-  version = {19.1.0}
+  version = {19.2.0}
 }
 ```
 

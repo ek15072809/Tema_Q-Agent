@@ -9,8 +9,14 @@ import sys
 import time
 from pathlib import Path
 
+import tempfile
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = ROOT  # alias
+_WS = str(Path(tempfile.mkdtemp(prefix="temaq-fix-test-")))
 
 proc = subprocess.Popen(
     [sys.executable, str(PROJECT_ROOT / "tests" / "mock_llama_server.py")],
@@ -28,9 +34,9 @@ try:
          "--auto",
          "--url", "http://127.0.0.1:8765",
          "--model", "mock-model",
-         "--workspace", "/tmp/temaq-fix-test",
+         "--workspace", _WS,
          "--prompt", "List python files."],
-        capture_output=True, text=True, cwd=str(PROJECT_ROOT),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT),
         timeout=30,
     )
     print("STDOUT (first 2000 chars):")
@@ -50,9 +56,9 @@ try:
          "--classic", "--auto",
          "--url", "http://127.0.0.1:8765",
          "--model", "mock-model",
-         "--workspace", "/tmp/temaq-fix-test",
+         "--workspace", _WS,
          "--prompt", "List python files."],
-        capture_output=True, text=True, cwd=str(PROJECT_ROOT),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT),
         timeout=30,
     )
     print("Exit code:", out2.returncode)
@@ -64,9 +70,9 @@ try:
          "--auto",
          "--url", "http://127.0.0.1:8765",
          "--model", "mock-model",
-         "--workspace", "/tmp/temaq-fix-test",
+         "--workspace", _WS,
          "--prompt", "List python files."],
-        capture_output=True, text=True, cwd=str(PROJECT_ROOT),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(PROJECT_ROOT),
         timeout=30,
     )
     print("Exit code:", out3.returncode)

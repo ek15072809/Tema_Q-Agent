@@ -224,4 +224,5 @@ check("stream: implicit <thought> -> answer only",
 
 
 print(f"\n=== Summary: {PASS} passed, {FAIL} failed ===")
-sys.exit(0 if FAIL == 0 else 1)
+if __name__ == "__main__":
+    sys.exit(0 if FAIL == 0 else 1)

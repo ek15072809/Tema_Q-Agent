@@ -38,29 +38,9 @@ from .session import Session
 from .tools.todo import TODO_STORE
 
 
-SLASH_COMMANDS: Dict[str, str] = {
-    "/help":     "show available commands",
-    "/exit":     "quit (also /quit, /q)",
-    "/quit":     "quit",
-    "/q":        "quit",
-    "/new":      "clear conversation and start a new session",
-    "/clear":    "alias for /new",
-    "/sessions": "list saved sessions",
-    "/resume":   "resume a session by id",
-    "/compact":  "summarize older messages to free context",
-    "/agent":    "switch active agent (build | plan)",
-    "/tools":    "list tools available to the current agent",
-    "/rules":    "show loaded project rules",
-    "/save":     "force-save the current session",
-    "/export":   "export current session to markdown",
-    "/models":   "show configured model + server status",
-    "/workspace":"show / open the workspace directory",
-    "/auto":     "toggle auto-approve-all mode on/off",
-    "/about":    "print version & config",
-    # v12.0.0: skill management.  Individual skills are also invocable
-    # as /<skill_name>.
-    "/skills":   "list installed skills (or type /<skill_name> to use one)",
-}
+# v19.2.0: single source of truth -- the FixCUI catalogue.  The classic
+# handler delegates the newer commands to FixCUI implementations below.
+from .cui_fix import SLASH_COMMANDS, SlashCompleter  # noqa: E402,F401
 
 
 class _FileHistoryLite:
@@ -107,19 +87,36 @@ class TemaQCUI:
         self.rules_text = rules_text
         self.auto_mode = auto_mode
         self.console = console
+        try:
+            from .cui_fix import ensure_utf8_stdio as _ensure_utf8
+            _ensure_utf8()
+        except Exception:
+            pass
 
         if _HAS_PROMPT_TOOLKIT:
-            self.pt_session = _PTPromptSession(
-                history=_PTFileHistory(str(HISTORY_FILE)),
-                completer=_PTWordCompleter(
-                    list(SLASH_COMMANDS.keys()), ignore_case=True,
-                ),
-                style=_PTStyle.from_dict({
-                    "prompt": "fg:#7aa2f7 bold",
-                    "":       "fg:#c0caf5",
-                }),
-            )
-            self._has_pt = True
+            try:
+                self.pt_session = _PTPromptSession(
+                    history=_PTFileHistory(str(HISTORY_FILE)),
+                    completer=SlashCompleter(
+                        workspace_provider=lambda: self.runtime.workspace,
+                    ),
+                    style=_PTStyle.from_dict({
+                        "prompt": "fg:#7aa2f7 bold",
+                        "":       "fg:#c0caf5",
+                    }),
+                )
+            except Exception:
+                # v19.2.0: same Windows console fallback as FixCUI.
+                self.pt_session = SimplePromptSession(
+                    history=_FileHistoryLite(str(HISTORY_FILE)),
+                )
+                self._has_pt = False
+                self.console.print(
+                    "[yellow]note:[/] prompt_toolkit could not initialise "
+                    "this console -- running in plain-input mode."
+                )
+            else:
+                self._has_pt = True
         else:
             self.pt_session = SimplePromptSession(
                 history=_FileHistoryLite(str(HISTORY_FILE)),
@@ -146,6 +143,7 @@ class TemaQCUI:
         except (EOFError, KeyboardInterrupt):
             return ""
 
+
     def render_header(self) -> None:
         self.console.print(APP_BANNER, style="bold cyan")
         auto_state = "on" if (self.auto_mode or self.runtime.permission.allow_all) else "off"
@@ -171,7 +169,11 @@ class TemaQCUI:
         while True:
             try:
                 prompt_text = f"[bold {self.runtime.agent.color}]temaq>[/] "
-                line = self.pt_session.prompt(prompt_text)
+                try:
+                    line = self.pt_session.prompt(
+                        prompt_text, complete_while_typing=True)
+                except TypeError:
+                    line = self.pt_session.prompt(prompt_text)
             except (EOFError, KeyboardInterrupt):
                 self.console.print("\n[dim]bye.[/]")
                 break
@@ -223,7 +225,7 @@ class TemaQCUI:
         elif cmd == "/export":
             self._export()
         elif cmd == "/models":
-            self._show_models()
+            self._show_models(arg)
         elif cmd == "/workspace":
             self._show_workspace()
         elif cmd == "/auto":
@@ -233,6 +235,25 @@ class TemaQCUI:
         # v12.0.0: /skills lists installed skills.
         elif cmd == "/skills":
             self._show_skills()
+        elif cmd == "/doctor":
+            self._show_doctor()
+        elif cmd == "/settings":
+            self._show_settings(arg)
+        elif cmd == "/history":
+            self._show_history()
+        elif cmd in ("/cost", "/undo", "/diff", "/mcp", "/memory",
+                     "/snippet", "/checkpoint", "/repomap"):
+            # v19.2.0: delegate to FixCUI implementations (they only
+            # use self.runtime/self.console).
+            from .cui_fix import FixCUI as _FixCUI
+            _map = {
+                "/cost": "_show_cost", "/undo": "_undo",
+                "/diff": "_show_diff", "/mcp": "_show_mcp",
+                "/memory": "_show_memory", "/snippet": "_show_snippets",
+                "/checkpoint": "_show_checkpoints",
+                "/repomap": "_show_repomap",
+            }
+            getattr(_FixCUI, _map[cmd])(self)
         else:
             # v12.0.0: try to interpret the command as a skill name.
             from .skills import try_activate_skill
@@ -336,6 +357,7 @@ class TemaQCUI:
         self.runtime.agent = ag
         from .permissions import PermissionEngine
         self.runtime.permission = PermissionEngine(ag.permission)
+        self.runtime.refresh_system_prompt()
         self.console.print(f"[green]switched to agent: {ag.name}[/]")
 
     def _list_tools(self) -> None:
@@ -364,20 +386,21 @@ class TemaQCUI:
         out_path.write_text("\n".join(lines), encoding="utf-8")
         self.console.print(f"[green]exported to {out_path}[/]")
 
-    def _show_models(self) -> None:
-        ok = self.runtime.client.ping()
-        status = "[green]online[/]" if ok else "[red]offline[/]"
-        self.console.print(Panel(
-            f"server    : {self.runtime.client.base_url}\n"
-            f"status    : {status}\n"
-            f"model     : {self.runtime.client.model}\n"
-            f"agent     : {self.runtime.agent.name}\n"
-            f"max_steps : {self.runtime.max_steps}\n"
-            f"timeout   : {self.runtime.client.timeout}s\n"
-            f"workspace : {self.runtime.workspace}\n"
-            f"allow_all : {'on' if self.runtime.permission.allow_all else 'off'}",
-            title="models / status", border_style="cyan",
-        ))
+    def _show_history(self) -> None:
+        from .cui_fix import FixCUI as _FixCUI
+        _FixCUI._show_history(self)
+
+    def _show_doctor(self) -> None:
+        from .cui_fix import FixCUI as _FixCUI
+        _FixCUI._show_doctor(self)
+
+    def _show_settings(self, arg: str = "") -> None:
+        from .cui_fix import FixCUI as _FixCUI
+        _FixCUI._show_settings(self, arg)
+
+    def _show_models(self, arg: str = "") -> None:
+        from .cui_fix import FixCUI as _FixCUI
+        _FixCUI._show_models(self, arg)
 
     def _show_workspace(self) -> None:
         ws = self.runtime.workspace

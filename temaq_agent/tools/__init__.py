@@ -19,6 +19,13 @@ class ToolContext:
     permission: PermissionEngine
     console: Console
     ask_user: Callable[[str, str], str]
+    # v19.2.0: settings snapshot copied from the runtime by
+    # dispatch_tool (class defaults keep direct ToolContext() uses in
+    # tests working).
+    enable_pdf_input: bool = False
+    enable_image_input: bool = False
+    language: str = "auto"
+    progress_cb: Any = None
 
 
 class Tool:
@@ -188,6 +195,11 @@ def default_tools(security: bool = False, browser: bool = False,
         try:
             from .snippet import SnippetTool
             instances.append(SnippetTool())
+        except Exception:
+            pass
+        try:
+            from .envinfo import EnvInfoTool
+            instances.append(EnvInfoTool())
         except Exception:
             pass
     # Lazy additions -- only imported when the corresponding flag is

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "temaq-agent"
-version = "19.1.0"
+version = "19.2.0"
 description = "Single-purpose AI coding agent powered by llama.cpp -- local-first, terminal-based, MCP-aware."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -35,11 +35,13 @@ browser = ["playwright>=1.40.0"]
 yaml    = ["pyyaml>=6.0"]
 tokens  = ["tiktoken>=0.5.0"]
 excel   = ["openpyxl>=3.1.0"]
+pdf     = ["pypdf>=3.0"]
 all     = [
     "playwright>=1.40.0",
     "pyyaml>=6.0",
     "tiktoken>=0.5.0",
     "openpyxl>=3.1.0",
+    "pypdf>=3.0",
 ]
 dev = [
     "pytest>=7.0",
@@ -47,6 +49,7 @@ dev = [
     "pyyaml>=6.0",
     "tiktoken>=0.5.0",
     "openpyxl>=3.1.0",
+    "pypdf>=3.0",
 ]
 
 [project.scripts]

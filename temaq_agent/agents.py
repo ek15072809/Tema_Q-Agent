@@ -60,52 +60,44 @@ class AgentConfig:
 
 LANGUAGE_RULE = (
     "LANGUAGE (HARD RULE — highest priority, overrides ALL other style preferences):\n"
-    "  1. Reply in the SAME language as the user's latest message.  This is "
-    "non-negotiable: a Japanese prompt → Japanese reply, an English prompt → "
-    "English reply, a Korean prompt → Korean reply, a Chinese prompt → "
-    "Chinese reply.  Mismatches are bugs.\n"
-    "  2. Detect by script: Hiragana/Katakana→Japanese, Hangul→Korean, "
-    "Hanzi→Chinese, otherwise English.  The runtime also injects the "
-    "detected language at the end of the conversation as "
-    "`RESPOND_IN_LANGUAGE: <lang>` — honour it.\n"
+    "  1. Decide the output language YOURSELF from the user's intent, in "
+    "this order: (a) if the user asks to translate into, or to answer/"
+    "rewrite in, a NAMED language, output in THAT language; (b) otherwise "
+    "output in the language of the user's own message (a Japanese prompt "
+    "→ Japanese reply, English → English, Korean → Korean, Chinese → "
+    "Chinese); (c) a settings preference block, if present, is only a "
+    "preference — (a) always wins over it.  Mismatches are bugs.\n"
+    "  2. Judge by meaning, not by character counts: quoted or pasted "
+    "foreign-language text does not change the output language unless "
+    "the user asks for a translation.\n"
     "  3. EVERY human-readable word — final answer, narration, summaries, "
     "errors, table headers, code comments, commit messages — MUST be in "
-    "that language.  Code, file paths, command names, and technical "
-    "identifiers stay in English; ALL surrounding prose must be in the "
-    "user's language.\n"
-    "  4. NEVER switch languages mid-turn.  NEVER mix languages in one "
-    "reply.  NEVER translate the user's text before answering.  NEVER "
-    "default to English when the user wrote in another language.\n"
-    "  5. If unsure of the language, match the script of the majority of "
-    "characters in the user's message.\n"
+    "the decided output language.  Code, file paths, command names, and "
+    "technical identifiers stay in English; quoted source text in a "
+    "translation may stay in its original language.\n"
+    "  4. NEVER switch languages mid-turn and never mix languages in one "
+    "reply (apart from quoted source/code).  NEVER default to English "
+    "when the decided language is another language.\n"
+    "  5. If unsure, use the language of the user's own words.\n"
     "  6. Tool-call arguments (file paths, commands, search queries) may "
     "stay in English, but every human-readable description, summary, or "
     "error message you emit — inside or outside a tool call — MUST follow "
-    "the user's language."
+    "the decided output language."
 )
 
+# v19.2.0 (weak compression): the per-tool signatures used to be listed
+# here AND sent again as JSON tool schemas on every call.  The schema
+# (name/description/parameters) is authoritative, so the prompt keeps
+# only the choice guide that the schema cannot express.
 TOOL_USE_RULE = (
     "TOOL USE: Call the matching tool for any action — don't just describe it.\n"
-    "  read(filePath[,start,end])  -- read file (or 'sample/<name>', 'skill/<name>/<file>')\n"
-    "  write(filePath,content)     -- create/overwrite file (confirms overwrite)\n"
-    "  edit(filePath,old,new)      -- replace exact string (confirms edit)\n"
-    "  multiedit(edits)            -- batch edits across files (PREFER for >1 edit)\n"
-    "  patch(filePath,patch)       -- apply unified diff\n"
-    "  bash(command)               -- run shell cmd (skill scripts auto-resolved; cwd=skill root)\n"
-    "  git(operation,args?)        -- status/diff/log/add/commit/branch/checkout/stash/push/pull\n"
-    "  glob(pattern[,path])        -- find files by name pattern\n"
-    "  grep(pattern[,path,include])-- search file contents (regex)\n"
-    "  symbol(name?,file?)         -- AST-aware symbol search\n"
-    "  list(path)                  -- list dir (path='sample' or 'skill' for special dirs)\n"
-    "  todowrite(todos)            -- replace todo list\n"
-    "  question(text)              -- ask user a clarifying question\n"
-    "  memory(action,key?,value?)  -- persistent cross-session memory\n"
-    "  snippet(action,name?,content?) -- reusable snippet library\n"
-    "  websearch(query) / webfetch(url) / webgrep(pattern,url)\n"
-    "  task(description)           -- launch subagent for exploration\n"
-    "Quick guide: websearch→'search X', webfetch→'read URL', glob/list→'list files', "
+    "  Choice guide: websearch→'search X', webfetch→'read URL', glob/list→'list files', "
     "grep→'find text', symbol→'where is X defined', multiedit→>1 edit, "
-    "git→git ops, todowrite→tasks>2 steps, task→complex exploration, question→need input."
+    "git→git ops, todowrite→tasks>2 steps, task→complex exploration, "
+    "question→need input, envinfo→OS/shell/Python facts (don't guess them).\n"
+    "  Prefer dedicated file tools over bash for reading/editing files.  "
+    "On Windows the shell may be PowerShell — check envinfo before "
+    "writing shell syntax."
 )
 
 CODE_OUTPUT_RULE = (
@@ -124,7 +116,8 @@ SANDBOX_RULE = (
     "SANDBOX: Read/write files only inside the workspace.  `skill/` and "
     "`sample/` are read-only special directories outside the workspace — "
     "read their files with `read('skill/<name>/...')` or `read('sample/<name>')`, "
-    "run skill scripts with `bash('python skill/<name>/scripts/<file>.py')`.  "
+    "run skill scripts with `bash('python skill/<name>/scripts/<file>.py')` "
+    "(the tool auto-sets cwd to the skill root and PYTHONPATH).  "
     "Never write to skill/ or sample/.  Output files go in the workspace."
 )
 
@@ -226,19 +219,9 @@ OPERATING PRINCIPLES:
   * Read before editing; prefer `edit` over `write` (smaller diff).
   * Use `grep`/`glob` to locate code before guessing paths.
   * `bash` for tests/builds — NOT for file editing.
-  * `todowrite` for tasks >2 steps.  `task` for exploration.  `question` when stuck.
-  * `websearch`/`webfetch` only when you lack the info.
-  * Read each file ONCE per turn.  The runtime caches full-file reads —
-    re-calling `read(same_path)` returns the cached content.  Don't issue
-    many small `read(path, start, end)` calls; one full read is enough.
   * Be concise.  Don't apologize or narrate.  On failure, debug — don't
     repeat the same call (doom-loop after 3).
   * Finish with a 1-3 line summary in the user's language.  No code in summary.
-  * `skill/<name>/` is a READ-ONLY skill directory (NOT the workspace).
-    Read SKILL.md with `read('skill/<name>/SKILL.md')`.  Run scripts with
-    `bash('python skill/<name>/scripts/<file>.py')` — the tool auto-sets
-    cwd to the skill root and PYTHONPATH for imports.  Write output files
-    to the workspace, never to skill/.
 
 {SANDBOX_RULE}
 
@@ -312,7 +295,7 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             tools=["read", "write", "edit", "multiedit", "patch", "bash",
                    "git", "glob", "grep", "symbol", "list", "todowrite",
                    "question", "memory", "snippet",
-                   "webfetch", "webgrep", "websearch", "task"],
+                   "webfetch", "webgrep", "websearch", "task", "envinfo"],
             permission={},
             color="cyan",
             max_steps=DEFAULT_MAX_STEPS,
@@ -323,7 +306,7 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             description="Read-only planning agent.  No edits, asks before bash.",
             system_prompt=PLAN_AGENT_PROMPT,
             tools=["read", "bash", "git", "glob", "grep", "symbol", "list",
-                   "memory", "webfetch", "webgrep", "websearch", "task"],
+                   "memory", "webfetch", "webgrep", "websearch", "task", "envinfo"],
             permission={
                 "edit": "deny",
                 "bash": "ask",
@@ -339,7 +322,7 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             system_prompt=GENERAL_SUBAGENT_PROMPT,
             tools=["read", "write", "edit", "multiedit", "patch", "bash",
                    "git", "glob", "grep", "symbol", "list",
-                   "webfetch", "webgrep", "websearch"],
+                   "webfetch", "webgrep", "websearch", "envinfo"],
             permission={"bash": "ask"},
             color="magenta",
             max_steps=18,
@@ -350,7 +333,7 @@ def builtin_agents() -> Dict[str, AgentConfig]:
             description="Read-only exploration subagent.",
             system_prompt=EXPLORE_SUBAGENT_PROMPT,
             tools=["read", "glob", "grep", "symbol", "list",
-                   "webfetch", "webgrep", "websearch"],
+                   "webfetch", "webgrep", "websearch", "envinfo"],
             permission={"edit": "deny", "bash": "deny"},
             color="green",
             max_steps=12,

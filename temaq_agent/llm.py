@@ -576,6 +576,38 @@ class LlamaCppClient:
                     "choice_thought_signature": choice.get("thought_signature"),
                 }
 
+    # v19.2.0: fallback-wrapper compatible surface ---------------------
+    def begin_turn(self) -> None:
+        return None
+
+    def client_list(self) -> List["LlamaCppClient"]:
+        return [self]
+
+    @property
+    def active_index(self) -> int:
+        return 0
+
+    def switch_to(self, index: int) -> "LlamaCppClient":
+        if index != 0:
+            raise IndexError(f"endpoint index out of range: {index}")
+        return self
+
+    def list_models(self) -> List[str]:
+        """Best-effort GET /models -> model ids ([] when unavailable)."""
+        try:
+            path = "/models" if self._is_google_ai() else "/v1/models"
+            req = urllib.request.Request(
+                f"{self.base_url}{path}", headers=self._auth_headers())
+            with urllib.request.urlopen(req, timeout=4) as r:
+                data = json.loads(r.read().decode("utf-8", errors="replace"))
+            ids = []
+            for item in data.get("data") or []:
+                if isinstance(item, dict) and item.get("id"):
+                    ids.append(str(item["id"]))
+            return ids
+        except Exception:
+            return []
+
     def ping(self) -> bool:
         # v15.5.1: send the Authorization header when an api_key is
         # configured.  The /health endpoint is llama.cpp-specific and
@@ -653,6 +685,37 @@ class LLMClientWithFallback:
         self._clients: List["LlamaCppClient"] = [primary] + list(fallbacks or [])
         self._active_idx = 0
         self._on_fallback = on_fallback or self._default_on_fallback
+        # v19.2.0: notice only on the FIRST fallback of a user turn.
+        # AgentRuntime.step() calls begin_turn() once per user prompt;
+        # direct callers get the same once-until-reset behaviour.
+        self._fallback_notice_shown = False
+
+    def begin_turn(self) -> None:
+        """Reset per-turn fallback state (notice + sticky endpoint)."""
+        self._fallback_notice_shown = False
+        self._active_idx = 0
+
+    def _notify_fallback(self, idx: int, base_url: str, exc: Exception) -> None:
+        if self._fallback_notice_shown:
+            return
+        self._fallback_notice_shown = True
+        self._on_fallback(idx, base_url, exc)
+
+    def client_list(self) -> List["LlamaCppClient"]:
+        return list(self._clients)
+
+    @property
+    def active_index(self) -> int:
+        return self._active_idx
+
+    def switch_to(self, index: int) -> "LlamaCppClient":
+        if not (0 <= index < len(self._clients)):
+            raise IndexError(f"endpoint index out of range: {index}")
+        self._active_idx = index
+        return self._clients[index]
+
+    def list_models(self) -> List[str]:
+        return self._clients[self._active_idx].list_models()
 
     @staticmethod
     def _default_on_fallback(
@@ -720,7 +783,12 @@ class LLMClientWithFallback:
         max_tokens: int = 1024,
     ) -> Dict[str, Any]:
         last_exc: Optional[Exception] = None
-        for idx, client in enumerate(self._clients):
+        # v19.2.0: start at the sticky active endpoint (primary until a
+        # failure this turn), then try the rest; notice fires once.
+        order = [self._active_idx] + [i for i in range(len(self._clients))
+                                      if i != self._active_idx]
+        for pos, idx in enumerate(order):
+            client = self._clients[idx]
             try:
                 self._active_idx = idx
                 return client.chat(
@@ -732,12 +800,10 @@ class LLMClientWithFallback:
             except Exception as exc:
                 last_exc = exc
                 if self._is_rate_limit_wait(exc):
-                    # Rate limit -- don't fall back; surface immediately.
                     raise
-                if idx < len(self._clients) - 1:
-                    self._on_fallback(idx, client.base_url, exc)
+                if pos < len(order) - 1:
+                    self._notify_fallback(idx, client.base_url, exc)
                 else:
-                    # Last client -- re-raise.
                     raise
         # Should be unreachable, but keep mypy happy.
         if last_exc:
@@ -756,7 +822,10 @@ class LLMClientWithFallback:
         # AFTER yielding at least one chunk, we cannot fall back (the
         # consumer has already seen partial output) -- we raise instead.
         last_exc: Optional[Exception] = None
-        for idx, client in enumerate(self._clients):
+        order = [self._active_idx] + [i for i in range(len(self._clients))
+                                      if i != self._active_idx]
+        for pos, idx in enumerate(order):
+            client = self._clients[idx]
             try:
                 self._active_idx = idx
                 stream = client.chat_stream(
@@ -780,8 +849,8 @@ class LLMClientWithFallback:
                     last_exc = exc
                     if self._is_rate_limit_wait(exc):
                         raise
-                    if idx < len(self._clients) - 1:
-                        self._on_fallback(idx, client.base_url, exc)
+                    if pos < len(order) - 1:
+                        self._notify_fallback(idx, client.base_url, exc)
                         continue
                     raise
 
@@ -798,8 +867,7 @@ class LLMClientWithFallback:
                 last_exc = exc
                 if self._is_rate_limit_wait(exc):
                     raise
-                if idx < len(self._clients) - 1:
-                    # on_fallback already called inside the inner try
+                if pos < len(order) - 1:
                     continue
                 raise
         if last_exc:

@@ -39,6 +39,12 @@ from ..config import DENY, MAX_TOOL_TIMEOUT_SECONDS
 _SPREADSHEET_EXTS = {".xlsx", ".xlsm"}
 _CSV_EXTS = {".csv"}
 _TSV_EXTS = {".tsv", ".tab"}
+# v19.2.0: attachment formats gated by settings (see user_config).
+_PDF_EXTS = {".pdf"}
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+_IMAGE_MIMES = {".png": "image/png", ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg", ".gif": "image/gif",
+                ".webp": "image/webp", ".bmp": "image/bmp"}
 
 # v19.0.0: raised caps so the LLM can read larger files in ONE shot
 # instead of falling back to bash (which was producing Exit code 0
@@ -65,6 +71,73 @@ def _sample_template_path(rel: str) -> Path | None:
     if candidate.is_file():
         return candidate
     return None
+
+
+def _read_pdf_text(file_path: Path) -> Tuple[str, int, Optional[str]]:
+    """Extract PDF text.  Prefers pypdf/PyPDF2 when installed; otherwise
+    a stdlib fallback that inflates content streams and pulls Tj/TJ
+    strings (good enough for simple text PDFs, no new dependency)."""
+    try:
+        try:
+            from pypdf import PdfReader  # type: ignore
+        except Exception:
+            from PyPDF2 import PdfReader  # type: ignore
+        reader = PdfReader(str(file_path))
+        pages = []
+        for page in reader.pages:
+            try:
+                pages.append(page.extract_text() or "")
+            except Exception:
+                pages.append("")
+        text = "\n".join(pages)
+        return text, len(text.splitlines()), None
+    except Exception:
+        pass
+    try:
+        import re
+        import zlib as _zlib
+        data = file_path.read_bytes()
+    except Exception as exc:
+        return "", 0, f"cannot read PDF: {exc}"
+    chunks: List[str] = []
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", data, re.S):
+        raw = m.group(1)
+        try:
+            raw = _zlib.decompress(raw)
+        except Exception:
+            pass
+        for sm in re.finditer(rb"\((?:\\.|[^()\\]){0,2000}\)\s*Tj", raw):
+            s = sm.group(0)
+            inner = s[1:s.rfind(b")")]
+            inner = inner.replace(rb"\(", b"(").replace(rb"\)", b")") \
+                         .replace(rb"\\", b"\\")
+            chunks.append(inner.decode("latin-1", errors="replace"))
+        for sm in re.finditer(rb"\[(.*?)\]\s*TJ", raw, re.S):
+            parts = re.findall(rb"\((?:\\.|[^()\\]){0,2000}\)", sm.group(1))
+            line = b"".join(p[1:-1] for p in parts)
+            chunks.append(line.decode("latin-1", errors="replace"))
+    text = "\n".join(c for c in chunks if c.strip())
+    if not text:
+        return "", 0, ("no extractable text in PDF (scanned/image PDF? "
+                       "install the pdf extra: pip install \"temaq-agent[pdf]\")")
+    return text, len(text.splitlines()), None
+
+
+def _image_info(file_path: Path) -> Dict[str, Any]:
+    import struct
+    info: Dict[str, Any] = {"format": file_path.suffix.lstrip(".").upper(),
+                            "size_bytes": file_path.stat().st_size}
+    try:
+        head = file_path.read_bytes()[:32]
+        if head.startswith(b"\x89PNG") and len(head) >= 24:
+            w, h = struct.unpack(">II", head[16:24])
+            info["width"], info["height"] = w, h
+        elif head[:6] in (b"GIF87a", b"GIF89a") and len(head) >= 10:
+            w, h = struct.unpack("<HH", head[6:10])
+            info["width"], info["height"] = w, h
+    except Exception:
+        pass
+    return info
 
 
 def _detect_file_kind(path: str) -> str:
@@ -253,7 +326,9 @@ class ReadTool(Tool):
         "directory (skill/<name>/SKILL.md).  "
         "v18.0.0: natively parses .xlsx/.xlsm (via openpyxl), .csv and .tsv "
         "files into tab-separated text -- do NOT use bash/python to read "
-        "spreadsheets, call read(filePath='report.xlsx') directly."
+        "spreadsheets, call read(filePath='report.xlsx') directly.  "
+        "v19.2.0: .pdf extracts text and image files load into vision "
+        "models, both only when enabled in settings."
     )
     parameters = {
         "type": "object",
@@ -359,6 +434,52 @@ class ReadTool(Tool):
                 "total": total, "filePath": str(path),
                 "format": kind,
                 _COMPLETE_FLAG: True,
+            }
+
+        # v19.2.0: PDF / image attachments, gated by settings.  When
+        # disabled the tool refuses so no context is spent on content
+        # the model cannot use.
+        suffix = Path(path).suffix.lower()
+        if suffix in _PDF_EXTS:
+            if not getattr(ctx, "enable_pdf_input", False):
+                return {"error": "PDF input is disabled in settings "
+                                 "(enable_pdf_input). Tell the user."}
+            if not file_path.is_file():
+                return {"error": f"file not found: {path}"}
+            text, total, err = _read_pdf_text(file_path)
+            if err:
+                return {"error": err, "filePath": str(path)}
+            if end <= 0:
+                end = total
+            snippet, start, end = _apply_line_range(text, start, end)
+            return {"content": snippet, "lines": [start, end],
+                    "total": total, "filePath": str(path), "format": "pdf"}
+
+        if suffix in _IMAGE_EXTS:
+            if not getattr(ctx, "enable_image_input", False):
+                return {"error": "image input is disabled in settings "
+                                 "(enable_image_input) -- this model may "
+                                 "not support vision, so the image was "
+                                 "not loaded into context. Tell the user."}
+            if not file_path.is_file():
+                return {"error": f"file not found: {path}"}
+            info = _image_info(file_path)
+            if info["size_bytes"] > 10 * 1024 * 1024:
+                return {"error": "image too large (>10MB): "
+                                 f"{path}"}
+            dims = ""
+            if "width" in info:
+                dims = f", {info['width']}x{info['height']}"
+            return {
+                "content": (f"[image loaded: {Path(path).name} "
+                            f"({_IMAGE_MIMES.get(suffix, 'image')}{dims}, "
+                            f"{info['size_bytes']} bytes). "
+                            f"It is attached to the next model call.]"),
+                "lines": [1, 1], "total": 1,
+                "filePath": str(path), "format": "image",
+                # Consumed by AgentRuntime (popped before the tool
+                # result is stored) to build the multimodal message.
+                "_image_path": path.replace("\\", "/"),
             }
 
         # Default: plain text (existing v1.0 behaviour).

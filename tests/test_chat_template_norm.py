@@ -295,4 +295,5 @@ check("output dicts are independent of input dicts",
 
 
 print(f"\n=== Summary: {PASS} passed, {FAIL} failed ===")
-sys.exit(0 if FAIL == 0 else 1)
+if __name__ == "__main__":
+    sys.exit(0 if FAIL == 0 else 1)
